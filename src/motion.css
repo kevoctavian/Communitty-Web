@@ -1,0 +1,206 @@
+/* ============================================
+   KOMUNITAS SEL — MOTION SYSTEM
+   ============================================ */
+
+/* ---- Page transition ---- */
+@keyframes pageIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes pageOut {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(-8px); }
+}
+.page-enter {
+  animation: pageIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.page-exit {
+  animation: pageOut 0.2s ease forwards;
+}
+
+/* ---- Stagger children ---- */
+.stagger-children > * {
+  opacity: 0;
+  transform: translateY(10px);
+  animation: staggerIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.stagger-children > *:nth-child(1) { animation-delay: 0ms; }
+.stagger-children > *:nth-child(2) { animation-delay: 60ms; }
+.stagger-children > *:nth-child(3) { animation-delay: 120ms; }
+.stagger-children > *:nth-child(4) { animation-delay: 180ms; }
+.stagger-children > *:nth-child(5) { animation-delay: 240ms; }
+.stagger-children > *:nth-child(6) { animation-delay: 300ms; }
+
+@keyframes staggerIn {
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Override — pastikan setelah animasi selesai card tetap terlihat */
+.stagger-children > *.selected,
+.stagger-children > *:hover {
+  opacity: 1 !important;
+  transform: translateY(-4px) scale(1.02) !important;
+}
+
+/* ---- Fade variants ---- */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeInLeft {
+  from { opacity: 0; transform: translateX(-20px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes fadeInRight {
+  from { opacity: 0; transform: translateX(20px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes fadeInScale {
+  from { opacity: 0; transform: scale(0.94); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+.anim-fadeup    { animation: fadeInUp    0.45s cubic-bezier(0.16,1,0.3,1) forwards; }
+.anim-fadeleft  { animation: fadeInLeft  0.45s cubic-bezier(0.16,1,0.3,1) forwards; }
+.anim-faderight { animation: fadeInRight 0.45s cubic-bezier(0.16,1,0.3,1) forwards; }
+.anim-fadescale { animation: fadeInScale 0.4s  cubic-bezier(0.16,1,0.3,1) forwards; }
+
+/* Delay utilities */
+.delay-0   { animation-delay: 0ms; }
+.delay-60  { animation-delay: 60ms; }
+.delay-120 { animation-delay: 120ms; }
+.delay-180 { animation-delay: 180ms; }
+.delay-240 { animation-delay: 240ms; }
+.delay-300 { animation-delay: 300ms; }
+.delay-360 { animation-delay: 360ms; }
+.delay-420 { animation-delay: 420ms; }
+.delay-500 { animation-delay: 500ms; }
+
+/* ---- Hover lift ---- */
+.hover-lift {
+  transition: transform 0.25s cubic-bezier(0.34,1.56,0.64,1),
+              box-shadow 0.25s ease;
+}
+.hover-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 28px rgba(87,32,57,0.25);
+}
+.hover-lift:active { transform: translateY(-1px); }
+
+/* ---- Hover glow ---- */
+.hover-glow {
+  transition: box-shadow 0.3s ease, border-color 0.3s ease;
+}
+.hover-glow:hover {
+  box-shadow: 0 0 0 1px rgba(196,164,216,0.3),
+              0 8px 24px rgba(87,32,57,0.2);
+  border-color: rgba(196,164,216,0.25) !important;
+}
+
+/* ---- CTA shimmer ---- */
+@keyframes ctaShimmer {
+  0%   { background-position: -200% center; }
+  100% { background-position:  200% center; }
+}
+.cta-shimmer {
+  background-size: 200% auto;
+  animation: ctaShimmer 3.5s linear infinite;
+}
+.cta-shimmer:hover:not(:disabled) {
+  animation-play-state: paused;
+  filter: brightness(1.08);
+}
+
+/* ---- Pulse ring (streak badge) ---- */
+@keyframes pulseRing {
+  0%   { box-shadow: 0 0 0 0   rgba(224,122,140,0.5); }
+  70%  { box-shadow: 0 0 0 8px rgba(224,122,140,0); }
+  100% { box-shadow: 0 0 0 0   rgba(224,122,140,0); }
+}
+.pulse-ring { animation: pulseRing 2.5s ease-out infinite; }
+
+/* ---- Spin ---- */
+@keyframes spinCW { to { transform: rotate(360deg); } }
+.spin { animation: spinCW 0.75s linear infinite; }
+
+/* ---- Nav active indicator ---- */
+@keyframes navSlideIn {
+  from { transform: scaleX(0); opacity: 0; }
+  to   { transform: scaleX(1); opacity: 1; }
+}
+.nav-indicator {
+  animation: navSlideIn 0.25s cubic-bezier(0.16,1,0.3,1) forwards;
+  transform-origin: left;
+}
+
+/* ---- Mood card spring ---- */
+@keyframes moodSelect {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.08) translateY(-5px); }
+  70%  { transform: scale(0.97) translateY(-3px); }
+  100% { transform: scale(1.02) translateY(-4px); }
+}
+.mood-selected-anim {
+  animation: moodSelect 0.4s cubic-bezier(0.34,1.56,0.64,1) forwards;
+}
+
+/* ---- Verse panel entrance ---- */
+@keyframes versePanelIn {
+  from { opacity: 0; transform: translateY(20px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0)   scale(1); }
+}
+.verse-panel-enter {
+  animation: versePanelIn 0.5s cubic-bezier(0.16,1,0.3,1) forwards;
+}
+
+/* ---- Skeleton loader ---- */
+@keyframes skeletonShimmer {
+  0%   { background-position: -400px 0; }
+  100% { background-position:  400px 0; }
+}
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(42,30,53,0.5) 25%,
+    rgba(61,44,76,0.7) 50%,
+    rgba(42,30,53,0.5) 75%
+  );
+  background-size: 800px 100%;
+  animation: skeletonShimmer 1.6s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+/* ---- Toast notification ---- */
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(16px) scale(0.95); }
+  to   { opacity: 1; transform: translateY(0)    scale(1); }
+}
+@keyframes toastOut {
+  from { opacity: 1; transform: translateY(0)    scale(1); }
+  to   { opacity: 0; transform: translateY(-8px) scale(0.95); }
+}
+.toast-enter { animation: toastIn  0.35s cubic-bezier(0.16,1,0.3,1) forwards; }
+.toast-exit  { animation: toastOut 0.25s ease forwards; }
+
+/* ---- Bottom nav active dot ---- */
+@keyframes dotBounce {
+  0%,100% { transform: translateY(0) scale(1); }
+  50%     { transform: translateY(-4px) scale(1.2); }
+}
+.nav-dot-active { animation: dotBounce 0.4s cubic-bezier(0.34,1.56,0.64,1) forwards; }
+
+/* ---- Reduced motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  .page-enter, .page-exit,
+  .stagger-children > *,
+  .anim-fadeup, .anim-fadeleft, .anim-faderight, .anim-fadescale,
+  .hover-lift, .hover-glow,
+  .cta-shimmer, .pulse-ring, .spin,
+  .mood-selected-anim, .verse-panel-enter,
+  .skeleton, .toast-enter, .toast-exit {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
