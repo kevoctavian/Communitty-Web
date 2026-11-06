@@ -1,0 +1,104 @@
+:root {
+  color-scheme: dark;
+
+  /* AbbaYouth brand */
+  --ay-plum: #100A18;
+  --ay-plum-raised: #171020;
+  --ay-surface: #21172B;
+  --ay-surface-raised: #2A1E35;
+  --ay-burgundy: #572039;
+  --ay-violet-muted: #655080;
+  --ay-lavender: #C7A2D5;
+  --ay-warm-white: #F4EEF7;
+  --ay-coral: #F2B59D;
+
+  /* Semantic color roles */
+  --ui-bg: var(--ay-plum);
+  --ui-bg-raised: var(--ay-plum-raised);
+  --ui-surface: var(--ay-surface);
+  --ui-surface-raised: var(--ay-surface-raised);
+  --ui-text: var(--ay-warm-white);
+  --ui-text-muted: #C1B7C9;
+  --ui-text-subtle: #AAA0B5;
+  --ui-border: rgba(220, 195, 235, 0.16);
+  --ui-border-strong: rgba(220, 195, 235, 0.28);
+  --ui-accent: var(--ay-lavender);
+  --ui-accent-strong: #6E548F;
+  --ui-accent-contrast: var(--ay-plum);
+  --ui-success: #9BD4A6;
+  --ui-warning: #F2C879;
+  --ui-danger: #F08D9A;
+  --ui-info: #AFC5E8;
+  --ui-focus: #E5C8F0;
+
+  /* 4px spacing rhythm */
+  --ui-space-0: 0;
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 20px;
+  --ui-space-6: 24px;
+  --ui-space-8: 32px;
+  --ui-space-10: 40px;
+  --ui-space-12: 48px;
+  --ui-space-16: 64px;
+
+  /* Shape and elevation */
+  --ui-radius-sm: 8px;
+  --ui-radius-md: 12px;
+  --ui-radius-lg: 18px;
+  --ui-radius-xl: 24px;
+  --ui-radius-pill: 999px;
+  --ui-shadow-card: 0 12px 32px rgba(4, 2, 9, 0.24);
+  --ui-shadow-raised: 0 16px 40px rgba(4, 2, 9, 0.34);
+  --ui-shadow-focus: 0 0 0 3px rgba(229, 200, 240, 0.24);
+
+  /* Typography: DM Sans interface, existing Playfair editorial accent */
+  --ui-font-body: var(--font-interface, 'DM Sans', sans-serif);
+  --ui-font-editorial: var(--font-editorial, 'Playfair Display', Georgia, serif);
+  --ui-text-xs: 0.75rem;
+  --ui-text-sm: 0.875rem;
+  --ui-text-md: 1rem;
+  --ui-text-lg: 1.125rem;
+  --ui-text-xl: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
+  --ui-text-2xl: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  --ui-text-display: clamp(2rem, 1.5rem + 2.5vw, 3.5rem);
+  --ui-leading-tight: 1.2;
+  --ui-leading-body: 1.6;
+
+  /* Motion */
+  --ui-duration-fast: 140ms;
+  --ui-duration-standard: 220ms;
+  --ui-duration-slow: 360ms;
+  --ui-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ui-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Layer map */
+  --ui-z-base: 0;
+  --ui-z-content: 10;
+  --ui-z-sticky: 30;
+  --ui-z-nav: 50;
+  --ui-z-toast: 80;
+  --ui-z-dialog: 100;
+
+  /* Reference breakpoints for layout decisions: phone 640, tablet 900, wide 1200 */
+  --ui-breakpoint-phone: 640px;
+  --ui-breakpoint-tablet: 900px;
+  --ui-breakpoint-wide: 1200px;
+}
+
+html {
+  color-scheme: dark;
+  scroll-behavior: smooth;
+  scrollbar-color: rgba(199, 162, 213, 0.46) var(--ay-plum-raised);
+}
+
+::selection {
+  color: var(--ay-plum);
+  background: var(--ay-lavender);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

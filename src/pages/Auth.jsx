@@ -1,6 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import CommunityMascot from './CommunityMascot'
+import abbYouthLogo from '../assets/abbayouth-logo.png'
+import { Button, Card, Feedback, Field, IconButton, Input, SegmentedControl, Select } from '../components/ui'
+import './Auth.css'
 
 export default function Auth() {
   const [mode, setMode] = useState('login')
@@ -43,263 +46,91 @@ export default function Auth() {
     setLoading(false)
   }
 
-  const inputStyle = (field) => ({
-    width: '100%',
-    padding: '13px 16px 13px 42px',
-    background: focusedField === field ? 'rgba(155,109,255,0.08)' : 'rgba(255,255,255,0.04)',
-    border: `1px solid ${focusedField === field ? 'rgba(155,109,255,0.5)' : 'rgba(255,255,255,0.08)'}`,
-    borderRadius: '12px',
-    color: 'white',
-    fontSize: '15px',
-    boxSizing: 'border-box',
-    outline: 'none',
-    transition: 'all 0.3s ease',
-    boxShadow: focusedField === field ? '0 0 20px rgba(155,109,255,0.12)' : 'none'
-  })
+  const submit = (event) => {
+    event.preventDefault()
+    if (mode === 'login') handleLogin()
+    else handleRegister()
+  }
+
+  const selectMode = (nextMode) => {
+    setMode(nextMode)
+    setPesan('')
+  }
 
   return (
-    <>
-      <style>{`
-        @keyframes fadeSlide {
-          from { opacity: 0; transform: translateY(16px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-        @keyframes orb {
-          0%,100% { transform: scale(1) translate(0,0); }
-          50% { transform: scale(1.08) translate(10px,-10px); }
-        }
-        @keyframes shimmer {
-          0% { background-position: -200% center; }
-          100% { background-position: 200% center; }
-        }
-        .auth-input::placeholder { color: rgba(255,255,255,0.25); }
-        .auth-input option { background: #1a0f2e; color: white; }
-        .auth-btn { transition: all 0.25s ease; }
-        .auth-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(139,0,50,0.35); }
-        .auth-btn:active:not(:disabled) { transform: translateY(0); }
-        .tab-btn { transition: all 0.3s ease; }
-        .tab-btn:hover { opacity: 0.85; }
-      `}</style>
+    <main className="auth-page">
+      <div className="auth-atmosphere" aria-hidden="true">
+        <span className="auth-glow auth-glow--violet" />
+        <span className="auth-glow auth-glow--coral" />
+        <span className="auth-orbit" />
+      </div>
 
-      <div style={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'linear-gradient(135deg, #0a0515 0%, #130828 45%, #1c0a1a 100%)',
-        padding: '20px',
-        fontFamily: "'Inter', 'DM Sans', sans-serif",
-        position: 'relative',
-        overflow: 'hidden'
-      }}>
-        {/* Background orbs */}
-        <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 0 }}>
-          <div style={{ position: 'absolute', top: '-10%', left: '-10%', width: '500px', height: '500px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(120,80,200,0.12) 0%, transparent 65%)', animation: 'orb 9s ease-in-out infinite' }} />
-          <div style={{ position: 'absolute', bottom: '-10%', right: '-5%', width: '420px', height: '420px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(139,0,50,0.1) 0%, transparent 65%)', animation: 'orb 11s ease-in-out infinite reverse' }} />
-          <div style={{ position: 'absolute', top: '40%', right: '20%', width: '250px', height: '250px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(100,50,180,0.07) 0%, transparent 65%)', animation: 'orb 7s ease-in-out infinite 2s' }} />
-          {/* Garis dekoratif */}
-          <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.15 }}>
-            <defs>
-              <linearGradient id="lg1" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#9b6dff" stopOpacity="0" />
-                <stop offset="50%" stopColor="#9b6dff" stopOpacity="1" />
-                <stop offset="100%" stopColor="#8b0032" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path d="M-50 200 Q300 50 700 300 Q1000 450 1300 200" stroke="url(#lg1)" strokeWidth="1" fill="none" />
-            <path d="M-50 400 Q400 200 800 450 Q1100 600 1400 350" stroke="url(#lg1)" strokeWidth="0.5" fill="none" />
-          </svg>
-        </div>
-
-        {/* Main layout */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '48px',
-          width: '100%',
-          maxWidth: '860px',
-          position: 'relative',
-          zIndex: 1,
-          animation: 'fadeSlide 0.5s ease forwards'
-        }}>
-          {/* Karakter - sembunyikan di layar kecil */}
-          <div style={{ flex: '0 0 240px', display: window.innerWidth < 700 ? 'none' : 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
+      <div className="auth-layout">
+        <section className="auth-welcome" aria-label="AbbaYouth">
+          <img className="auth-brand-logo" src={abbYouthLogo} width="900" height="900" alt="Logo resmi AbbaYouth Barat" />
+          <div className="auth-mascot-wrap">
             <CommunityMascot mode={focusedField === 'password' ? 'password' : 'welcome'} />
-            <div style={{ textAlign: 'center' }}>
-              <div style={{
-                fontSize: '26px', fontWeight: '800', marginBottom: '6px',
-                background: 'linear-gradient(135deg, #c084fc, #ffffff 50%, #fb7185)',
-                WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text'
-              }}>
-                Komunitas Sel
-              </div>
-              <div style={{ fontSize: '13px', color: 'rgba(255,255,255,0.35)', lineHeight: 1.6 }}>
-                Bertumbuh bersama<br />dalam kasih Tuhan
-              </div>
-            </div>
           </div>
+          <div className="auth-brand-copy">
+            <p className="auth-eyebrow">ABBAYOUTH COMMUNITY</p>
+            <h1>Komunitas Sel</h1>
+            <p className="auth-tagline">Bertumbuh bersama<br />dalam kasih Tuhan.</p>
+          </div>
+          <p className="auth-welcome-note">Sebuah rumah untuk berjalan bersama dalam iman.</p>
+        </section>
 
-          {/* Form card */}
-          <div style={{
-            flex: 1,
-            minWidth: 0,
-            background: 'rgba(255,255,255,0.035)',
-            backdropFilter: 'blur(24px)',
-            border: '1px solid rgba(255,255,255,0.07)',
-            borderRadius: '24px',
-            padding: '36px',
-            boxShadow: '0 30px 70px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.08)'
-          }}>
-            {/* Header */}
-            <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-              <div style={{ fontSize: '22px', fontWeight: '700', color: 'white', marginBottom: '4px' }}>
-                {mode === 'login' ? 'Selamat Datang 👋' : 'Buat Akun Baru ✨'}
-              </div>
-              <div style={{ fontSize: '13px', color: 'rgba(255,255,255,0.35)' }}>
-                {mode === 'login' ? 'Masuk ke komunitas kamu' : 'Bergabung bersama komunitas sel'}
-              </div>
-            </div>
+        <Card as="section" className="auth-card" aria-labelledby="auth-title">
+          <header className="auth-card-header">
+            <p className="auth-card-kicker">RUANG KEBERSAMAANMU</p>
+            <h2 id="auth-title">{mode === 'login' ? 'Selamat datang kembali' : 'Mari bergabung'}</h2>
+            <p className="auth-card-description">
+              {mode === 'login' ? 'Masuk dan lanjutkan perjalananmu bersama komunitas.' : 'Buat akun untuk bertumbuh bersama komunitas Sel.'}
+            </p>
+          </header>
 
-            {/* Tab switch */}
-            <div style={{ display: 'flex', background: 'rgba(0,0,0,0.25)', borderRadius: '14px', padding: '4px', marginBottom: '22px', gap: '4px' }}>
-              {[
-                { id: 'login', label: 'Masuk' },
-                { id: 'register', label: 'Daftar' }
-              ].map(t => (
-                <button key={t.id} className="tab-btn" onClick={() => { setMode(t.id); setPesan('') }} style={{
-                  flex: 1, padding: '10px', border: 'none', borderRadius: '11px', cursor: 'pointer', fontSize: '14px', fontWeight: '600',
-                  background: mode === t.id ? 'linear-gradient(135deg, #7c3aed, #8b0032)' : 'transparent',
-                  color: mode === t.id ? 'white' : 'rgba(255,255,255,0.35)',
-                  boxShadow: mode === t.id ? '0 4px 14px rgba(124,58,237,0.3)' : 'none'
-                }}>
-                  {t.label}
-                </button>
-              ))}
-            </div>
+          <SegmentedControl className="auth-mode-switch" label="Pilih masuk atau daftar" value={mode} onChange={selectMode} items={[{ value: 'login', label: 'Masuk' }, { value: 'register', label: 'Daftar' }]} />
 
-            {/* Input fields */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {mode === 'register' && (
-                <>
-                  <div style={{ position: 'relative' }}>
-                    <span style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', fontSize: '15px', pointerEvents: 'none', opacity: 0.6 }}>👤</span>
-                    <input
-                      className="auth-input"
-                      style={inputStyle('nama')}
-                      placeholder="Nama lengkap"
-                      value={nama}
-                      onChange={e => setNama(e.target.value)}
-                      onFocus={() => setFocusedField('nama')}
-                      onBlur={() => setFocusedField(null)}
-                    />
-                  </div>
-                  <div style={{ position: 'relative' }}>
-                    <span style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', fontSize: '15px', pointerEvents: 'none', opacity: 0.6 }}>🏠</span>
-                    <select
-                      className="auth-input"
-                      style={{ ...inputStyle('komsel'), cursor: 'pointer' }}
-                      value={komselId}
-                      onChange={e => setKomselId(e.target.value)}
-                      onFocus={() => setFocusedField('komsel')}
-                      onBlur={() => setFocusedField(null)}
-                    >
-                      <option value="">— Pilih komsel kamu —</option>
-                      {komselList.map(k => (
-                        <option key={k.id} value={k.id}>{k.nama}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div style={{ height: '1px', background: 'rgba(255,255,255,0.06)', margin: '2px 0' }} />
-                </>
-              )}
-
-              <div style={{ position: 'relative' }}>
-                <span style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', fontSize: '15px', pointerEvents: 'none', opacity: 0.6 }}>✉️</span>
-                <input
-                  className="auth-input"
-                  style={inputStyle('email')}
-                  placeholder="Email kamu"
-                  type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  onFocus={() => setFocusedField('email')}
-                  onBlur={() => setFocusedField(null)}
-                />
-              </div>
-
-              <div style={{ position: 'relative' }}>
-                <span style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', fontSize: '15px', pointerEvents: 'none', opacity: 0.6 }}>🔒</span>
-                <input
-                  className="auth-input"
-                  style={{ ...inputStyle('password'), paddingRight: '44px' }}
-                  placeholder="Password (min. 6 karakter)"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  onFocus={() => setFocusedField('password')}
-                  onBlur={() => setFocusedField(null)}
-                />
-                <button onClick={() => setShowPassword(!showPassword)} style={{
-                  position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)',
-                  background: 'none', border: 'none', cursor: 'pointer', fontSize: '15px',
-                  color: 'rgba(255,255,255,0.35)', padding: '4px', lineHeight: 1
-                }}>
-                  {showPassword ? '👁️' : '🙈'}
-                </button>
-              </div>
-            </div>
-
-            {/* Pesan error/sukses */}
-            {pesan && (
-              <div style={{
-                marginTop: '14px', padding: '11px 14px', borderRadius: '10px', fontSize: '13px', textAlign: 'center',
-                background: pesan.includes('berhasil') ? 'rgba(72,187,120,0.1)' : 'rgba(139,0,50,0.18)',
-                border: `1px solid ${pesan.includes('berhasil') ? 'rgba(72,187,120,0.3)' : 'rgba(200,50,80,0.3)'}`,
-                color: pesan.includes('berhasil') ? '#68d391' : '#fc8181'
-              }}>
-                {pesan.includes('berhasil') ? '✅ ' : '⚠️ '}{pesan}
-              </div>
+          <form className="auth-form" noValidate onSubmit={submit}>
+            {mode === 'register' && (
+              <>
+                <Field className="auth-field" label="Nama lengkap" id="auth-name">
+                  <Input name="nama" className="auth-input" autoComplete="name" placeholder="Nama yang ingin kami panggil" value={nama} onChange={e => setNama(e.target.value)} onFocus={() => setFocusedField('nama')} onBlur={() => setFocusedField(null)} />
+                </Field>
+                <Field className="auth-field" label="Komsel" id="auth-komsel">
+                  <Select name="komsel" className="auth-input" value={komselId} onChange={e => setKomselId(e.target.value)} onFocus={() => setFocusedField('komsel')} onBlur={() => setFocusedField(null)}>
+                    <option value="">Pilih komsel kamu</option>
+                    {komselList.map(k => <option key={k.id} value={k.id}>{k.nama}</option>)}
+                  </Select>
+                </Field>
+              </>
             )}
 
-            {/* Submit button */}
-            <button
-              className="auth-btn"
-              onClick={mode === 'login' ? handleLogin : handleRegister}
-              disabled={loading}
-              style={{
-                width: '100%', marginTop: '18px', padding: '14px',
-                background: loading
-                  ? 'rgba(124,58,237,0.3)'
-                  : 'linear-gradient(135deg, #7c3aed 0%, #5b21b6 45%, #8b0032 100%)',
-                backgroundSize: '200% auto',
-                border: 'none', borderRadius: '12px',
-                color: 'white', fontSize: '15px', fontWeight: '700',
-                cursor: loading ? 'not-allowed' : 'pointer',
-                letterSpacing: '0.3px',
-                animation: loading ? 'none' : 'shimmer 3s linear infinite'
-              }}
-            >
-              {loading ? (
-                <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
-                  <span style={{ width: '16px', height: '16px', border: '2px solid rgba(255,255,255,0.25)', borderTopColor: 'white', borderRadius: '50%', display: 'inline-block', animation: 'spin 0.7s linear infinite' }} />
-                  Loading...
-                </span>
-              ) : mode === 'login' ? 'Masuk →' : 'Daftar Sekarang →'}
-            </button>
-
-            {/* Footer */}
-            <div style={{ marginTop: '20px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div style={{ flex: 1, height: '1px', background: 'rgba(255,255,255,0.06)' }} />
-              <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.18)', letterSpacing: '0.5px' }}>ABBALOVE COMMUNITY</span>
-              <div style={{ flex: 1, height: '1px', background: 'rgba(255,255,255,0.06)' }} />
+            <div className="auth-field">
+              <label htmlFor="auth-email">Email</label>
+              <Input id="auth-email" name="email" className="auth-input" type="email" autoComplete="email" placeholder="nama@email.com" value={email} onChange={e => setEmail(e.target.value)} onFocus={() => setFocusedField('email')} onBlur={() => setFocusedField(null)} />
             </div>
-          </div>
-        </div>
+
+            <div className="auth-field">
+              <label htmlFor="auth-password">Password</label>
+              <div className="auth-password-wrap">
+                <Input id="auth-password" name="password" className="auth-input auth-input--password" type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder="Masukkan password" value={password} onChange={e => setPassword(e.target.value)} onFocus={() => setFocusedField('password')} onBlur={() => setFocusedField(null)} />
+                <IconButton type="button" className="auth-password-toggle" label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'} aria-pressed={showPassword} onClick={() => setShowPassword(!showPassword)}>
+                  {showPassword ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 10.7a2 2 0 002.7 2.7M9.9 5.2A10.8 10.8 0 0112 5c5.3 0 9 5 9 7a9 9 0 01-2.2 3.1M6.2 6.3C3.9 7.6 2 10.1 2 12c0 2 3.7 7 10 7 1.1 0 2.1-.2 3-.5" /></svg> : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>}
+                </IconButton>
+              </div>
+              {mode === 'register' && <p className="auth-field-hint">Gunakan minimal 6 karakter.</p>}
+            </div>
+
+            {pesan && <Feedback className="auth-feedback" variant={pesan.includes('berhasil') ? 'success' : 'error'}>{pesan}</Feedback>}
+
+            <Button className="auth-submit" type="submit" disabled={loading} aria-busy={loading}>
+              {loading ? <><span className="auth-spinner" aria-hidden="true" />Memproses…</> : mode === 'login' ? <>Masuk ke komunitas <span aria-hidden="true">→</span></> : <>Buat akun <span aria-hidden="true">→</span></>}
+            </Button>
+          </form>
+
+          <footer className="auth-card-footer"><span />DIPERTEMUKAN UNTUK BERTUMBUH<span /></footer>
+        </Card>
       </div>
-    </>
+    </main>
   )
 }

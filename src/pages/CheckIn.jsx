@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../supabase'
 import AnimeCharacter from '../components/AnimeCharacter'
+import { Button, Field, Textarea } from '../components/ui'
 
 const MOODS = [
   { value: 'bersyukur', label: 'Bersyukur', icon: '☀', color: '#d4c88a', bg: 'rgba(212,200,138,0.1)', desc: 'Penuh syukur' },
@@ -237,7 +238,9 @@ export default function CheckIn({ session, namaUser, streak, onStreakUpdate, onM
               </div>
               <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:10 }}>
                 {MOODS.map((m, i) => (
-                  <button
+                  <Button
+                    variant="secondary"
+                    size="lg"
                     key={m.value}
                     data-cursor="PILIH"
                     className={`mood-card-hover ${selectedMood === m.value ? 'mood-selected' : ''}`}
@@ -271,7 +274,7 @@ export default function CheckIn({ session, namaUser, streak, onStreakUpdate, onM
                       marginBottom:3, transition:'color 0.2s'
                     }}>{m.label}</div>
                     <div style={{ fontSize:10, color:'var(--c-text2)', opacity:0.5 }}>{m.desc}</div>
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -282,7 +285,8 @@ export default function CheckIn({ session, namaUser, streak, onStreakUpdate, onM
                 Ceritakan sedikit apa yang sedang kamu rasakan... (opsional)
               </div>
               <div style={{ position:'relative' }}>
-                <textarea
+                <Field label="Catatan pribadi" hint={`${charCount}/500 karakter`}>
+                <Textarea
                   className="ks-journal"
                   maxLength={500}
                   placeholder={`Misalnya: Hari ini aku bersyukur untuk...`}
@@ -290,6 +294,7 @@ export default function CheckIn({ session, namaUser, streak, onStreakUpdate, onM
                   onChange={e => { setCatatan(e.target.value); setCharCount(e.target.value.length) }}
                   style={{ minHeight:100, paddingBottom:28 }}
                 />
+                </Field>
                 <div style={{
                   position:'absolute', bottom:10, right:14,
                   fontSize:10, color:'var(--c-text2)', opacity:0.4
@@ -301,10 +306,12 @@ export default function CheckIn({ session, namaUser, streak, onStreakUpdate, onM
 
             {/* CTA */}
             <div style={{ opacity: visible ? 1 : 0, transition:'all 0.5s ease 0.4s' }}>
-              <button
+              <Button
+                variant="primary"
                 data-cursor={selectedMood ? 'EXPLORE' : ''}
                 onClick={handleCheckin}
                 disabled={!selectedMood}
+                loading={step === 'loading'}
                 style={{
                   width:'100%', padding:'16px 24px',
                   background: selectedMood
@@ -324,7 +331,7 @@ export default function CheckIn({ session, namaUser, streak, onStreakUpdate, onM
               >
                 <span>📖</span>
                 <span>Dapatkan Firman Hari Ini →</span>
-              </button>
+              </Button>
             </div>
           </>
         )}

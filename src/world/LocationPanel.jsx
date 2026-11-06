@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 
-export default function LocationPanel({ location, onClose, session }) {
+export default function LocationPanel({ location, onClose, session, onEnterFeature, featureLabel }) {
   const [komselData, setKomselData] = useState(null)
   const [anggota, setAnggota]       = useState([])
   const [photos, setPhotos]         = useState([])
@@ -109,6 +109,17 @@ export default function LocationPanel({ location, onClose, session }) {
           <p style={{ fontSize: 13, color: '#AAA0B5', lineHeight: 1.7 }}>
             {location.description}
           </p>
+          {featureLabel && onEnterFeature && (
+            <button type="button" onClick={onEnterFeature} style={{
+              display:'inline-flex', alignItems:'center', gap:8, marginTop:18,
+              padding:'10px 15px', border:'1px solid rgba(242,181,157,0.28)',
+              borderRadius:10, background:'linear-gradient(120deg,#6E548F,#572039)',
+              color:'#F4EEF7', fontFamily:'DM Sans,sans-serif', fontSize:13,
+              fontWeight:700, cursor:'pointer'
+            }}>
+              {featureLabel} <span aria-hidden="true">→</span>
+            </button>
+          )}
         </div>
 
         <div style={{ padding: 24 }}>

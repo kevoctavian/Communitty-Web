@@ -1,6 +1,7 @@
 // src/pages/Komsel.jsx
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../supabase'
+import { SegmentedControl, Spinner } from '../components/ui'
 
 export default function Komsel({ session }) {
   const [komselData, setKomselData] = useState(null)
@@ -126,7 +127,7 @@ export default function Komsel({ session }) {
     emptyText: { textAlign: 'center', color: 'rgba(255,255,255,0.3)', padding: '30px', fontSize: '14px' }
   }
 
-  if (loading) return <div style={{ textAlign: 'center', color: 'white', padding: '40px' }}>Loading...</div>
+  if (loading) return <div style={{ textAlign: 'center', color: 'white', padding: '40px' }}><Spinner label="Memuat komsel" /></div>
 
   if (!komselData) return (
     <div style={{ textAlign: 'center', color: 'rgba(255,255,255,0.5)', padding: '60px 20px' }}>
@@ -147,18 +148,7 @@ export default function Komsel({ session }) {
       </div>
 
       {/* Tabs */}
-      <div style={s.tabs}>
-        {[
-          { id: 'beranda', label: '🏠 Beranda' },
-          { id: 'foto', label: '📸 Foto' },
-          { id: 'anggota', label: '👥 Anggota' },
-          { id: 'visimisi', label: '✨ Visi Misi' },
-        ].map(tab => (
-          <button key={tab.id} style={s.tab(activeTab === tab.id)} onClick={() => setActiveTab(tab.id)}>
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl label="Bagian komsel" value={activeTab} onChange={setActiveTab} items={[{ value: 'beranda', label: 'Beranda' }, { value: 'foto', label: 'Foto' }, { value: 'anggota', label: 'Anggota' }, { value: 'visimisi', label: 'Visi Misi' }]} />
 
       {/* Beranda */}
       {activeTab === 'beranda' && (

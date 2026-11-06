@@ -3,18 +3,30 @@ import { useState } from 'react'
 import WorldMap from '../world/WorldMap'
 import LocationPanel from '../world/LocationPanel'
 
-export default function WorldPage({ session }) {
+export default function WorldPage({ session, embedded = false, active = true, onNavigate }) {
   const [selectedLocation, setSelectedLocation] = useState(null)
+
+  const enterFeature = (location) => {
+    if (location.type === 'church' && location.id === 'abbayouth-palem') onNavigate?.('dashboard')
+    else if (location.type === 'garden' && location.id === 'prayer-garden') onNavigate?.('prayer')
+    else if (location.type === 'komsel') onNavigate?.('komsel')
+  }
+
+  const getFeatureLabel = (location) => {
+    if (location.type === 'church' && location.id === 'abbayouth-palem') return 'Buka Check-in'
+    if (location.type === 'garden' && location.id === 'prayer-garden') return 'Buka Prayer Wall'
+    if (location.type === 'komsel') return 'Buka Komsel'
+    return null
+  }
 
   return (
     <div style={{
-      width: '100vw', height: '100vh',
+      width: embedded ? '100%' : '100vw', height: embedded ? '100%' : '100vh',
       background: '#100A18',
       position: 'relative', overflow: 'hidden',
       fontFamily: 'DM Sans, sans-serif'
     }}>
-      {/* Top bar */}
-      <div style={{
+      {!embedded && <div style={{
         position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10,
         background: 'rgba(16,10,24,0.85)',
         backdropFilter: 'blur(16px)',
@@ -65,13 +77,14 @@ export default function WorldPage({ session }) {
             </div>
           )}
         </div>
-      </div>
+      </div>}
 
       {/* World canvas */}
       <div style={{ position: 'absolute', inset: 0, paddingTop: 52 }}>
         <WorldMap
           onLocationSelect={setSelectedLocation}
           session={session}
+          active={active}
         />
       </div>
 
@@ -81,8 +94,10 @@ export default function WorldPage({ session }) {
           location={selectedLocation}
           onClose={() => setSelectedLocation(null)}
           session={session}
+          onEnterFeature={() => enterFeature(selectedLocation)}
+          featureLabel={getFeatureLabel(selectedLocation)}
         />
       )}
     </div>
   )
-}   
+}

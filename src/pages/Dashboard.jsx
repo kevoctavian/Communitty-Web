@@ -14,6 +14,8 @@ import PageWrapper from '../components/PageWrapper'
 import CustomCursor from '../components/CustomCursor'
 import AtmosphericBg from '../components/AtmosphericBg'
 import WorldPage from './WorldPage'
+import abbYouthLogo from '../assets/abbayouth-logo.png'
+import './AppShell.css'
 
 const MOODS = [
   { emoji: '😊', label: 'Bersyukur', value: 'bersyukur' },
@@ -32,12 +34,17 @@ export default function Dashboard({ session }) {
   const [sudahCheckin, setSudahCheckin] = useState(false)
   const [namaUser, setNamaUser] = useState('')
   const [streak, setStreak] = useState(0)
-  const [halaman, setHalaman] = useState('dashboard')
+  const [halaman, setHalaman] = useState('world')
+  const [moreOpen, setMoreOpen] = useState(false)
   const [toast, setToast] = useState(null)
   const showToast = (message, type = 'info') => {
     setToast({ message, type, id: Date.now() })
   }
   const [mascotMode, setMascotMode] = useState('welcome')
+  const navigate = (page) => {
+    setHalaman(page)
+    setMoreOpen(false)
+  }
 
   useEffect(() => {
     loadUserData()
@@ -198,7 +205,7 @@ return (
       <div className="ks-topbar-inner">
         {/* Logo */}
         <div className="ks-logo">
-          <div className="ks-logo-mark">🙏</div>
+          <img className="ks-logo-mark ks-logo-image" src={abbYouthLogo} width="900" height="900" alt="Logo resmi AbbaYouth Barat" />
           <div className="ks-logo-text">
             <span className="ks-logo-name">Komunitas Sel</span>
             <span className="ks-logo-sub">Abbalove Youth</span>
@@ -208,18 +215,19 @@ return (
         {/* Desktop nav */}
         <nav className="ks-nav" aria-label="Navigasi utama">
           {[
+            { id: 'world', label: 'World', icon: '◉' },
             { id: 'dashboard', label: 'Check-in', icon: '✦' },
             { id: 'prayer',   label: 'Doa',      icon: '🕊' },
             { id: 'riwayat',  label: 'Riwayat',  icon: '◎' },
             { id: 'streak',   label: 'Streak',   icon: '⚡' },
             { id: 'komsel',   label: 'Komsel',   icon: '◈' },
             { id: 'profil',   label: 'Profil',   icon: '◉' },
-            { id: 'world', label: 'World', icon: '🗺' },
           ].map(nav => (
             <button
               key={nav.id}
               className={`ks-nav-btn ${halaman === nav.id ? 'active' : ''}`}
-              onClick={() => setHalaman(nav.id)}
+              onClick={() => navigate(nav.id)}
+              aria-current={halaman === nav.id ? 'page' : undefined}
             >
               <span className="ks-nav-icon">{nav.icon}</span>
               {nav.label}
@@ -241,8 +249,19 @@ return (
       </div>
     </header>
 
+    {/* The World stays mounted beneath every authenticated feature page. */}
+    <div className="ks-world-shell" aria-hidden={halaman !== 'world'} inert={halaman !== 'world'}>
+      <WorldPage session={session} embedded active={halaman === 'world'} onNavigate={navigate} />
+    </div>
+
     {/* Main content */}
-    <main className="ks-content" id="main-content">
+    <main className={`ks-content${halaman === 'world' ? '' : ' ks-content--feature'}`} id="main-content">
+      {halaman !== 'world' && <div className="ks-feature-shell">
+        <div className="ks-feature-back-row">
+          <button className="ks-feature-back" type="button" onClick={() => navigate('world')}>
+            <span aria-hidden="true">←</span> Kembali ke World
+          </button>
+        </div>
       {halaman === 'dashboard' && (
         <CheckIn
           session={session}
@@ -287,45 +306,56 @@ return (
           </div>
         </PageWrapper>
       )}
-      {halaman === 'world' && (
-        <div style={{ position:'fixed', inset:0, zIndex:50 }}>
-          <WorldPage session={session} />
-          <button
-            onClick={() => setHalaman('dashboard')}
-            style={{
-              position:'fixed', top:16, left:16, zIndex:60,
-              background:'rgba(16,10,24,0.9)',
-              border:'1px solid rgba(199,162,213,0.2)',
-              borderRadius:10, padding:'8px 16px',
-              color:'#F4EEF7', fontFamily:'DM Sans,sans-serif',
-              fontSize:13, cursor:'pointer'
-            }}
-          >
-            ← Kembali
-          </button>
-        </div>
-      )}
+        </div>}
     </main>
 
     {/* Mobile bottom nav */}
     <nav className="ks-bottom-nav" aria-label="Navigasi mobile">
       {[
+        { id: 'world', label: 'World', icon: '⌂' },
         { id: 'dashboard', label: 'Check-in', icon: '✦' },
-        { id: 'prayer',   label: 'Doa',      icon: '🕊' },
-        { id: 'streak',   label: 'Streak',   icon: '⚡' },
-        { id: 'komsel',   label: 'Komsel',   icon: '◈' },
-        { id: 'profil',   label: 'Profil',   icon: '◉' },
+        { id: 'prayer', label: 'Doa', icon: '♡' },
+        { id: 'komsel', label: 'Komsel', icon: '◈' },
       ].map(nav => (
         <button
           key={nav.id}
+          type="button"
           className={`ks-bottom-nav-btn ${halaman === nav.id ? 'active' : ''}`}
-          onClick={() => setHalaman(nav.id)}
+          onClick={() => navigate(nav.id)}
           aria-current={halaman === nav.id ? 'page' : undefined}
         >
-          <span className="ks-bottom-nav-icon">{nav.icon}</span>
+          <span className="ks-bottom-nav-icon" aria-hidden="true">{nav.icon}</span>
           <span>{nav.label}</span>
         </button>
       ))}
+      <div className="ks-more-wrap" onKeyDown={e => {
+        if (e.key === 'Escape') {
+          setMoreOpen(false)
+          e.currentTarget.querySelector('[aria-controls="ks-more-menu"]')?.focus()
+        }
+      }}>
+        <button
+          className={`ks-bottom-nav-btn${moreOpen || ['riwayat', 'streak', 'profil'].includes(halaman) ? ' active' : ''}`}
+          type="button"
+          aria-expanded={moreOpen}
+          aria-controls="ks-more-menu"
+          onClick={() => setMoreOpen(open => !open)}
+        >
+          <span className="ks-bottom-nav-icon" aria-hidden="true">•••</span>
+          <span>Lainnya</span>
+        </button>
+        <div className="ks-more-menu" id="ks-more-menu" role="group" aria-label="Halaman lainnya" hidden={!moreOpen}>
+          {[
+            { id: 'riwayat', label: 'History' },
+            { id: 'streak', label: 'Streak' },
+            { id: 'profil', label: 'Profil' },
+          ].map(nav => (
+            <button key={nav.id} type="button" onClick={() => navigate(nav.id)} aria-current={halaman === nav.id ? 'page' : undefined}>
+              {nav.label}
+            </button>
+          ))}
+        </div>
+      </div>
     </nav>
     
     {toast && (

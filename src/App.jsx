@@ -1,10 +1,12 @@
-import { useState, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect } from 'react'
 import { supabase } from './supabase'
 import Auth from './pages/Auth'
 import CompleteProfile from './pages/CompleteProfile'
 import { ensureProfile } from './lib/ensureProfile'
 import Dashboard from './pages/Dashboard'
 import './index.css'
+
+const DesignShowcase = lazy(() => import('./pages/DesignShowcase'))
 
 function App() {
   const [session, setSession] = useState(null)
@@ -38,6 +40,10 @@ function App() {
   }, [uid])
 
   const ps = profileState.uid === uid ? profileState.status : 'checking'
+
+  if (import.meta.env.DEV && window.location.pathname === '/design') {
+    return <Suspense fallback={<Splash />}><DesignShowcase /></Suspense>
+  }
 
   if (loading) return <Splash />
   if (!session) return <Auth />

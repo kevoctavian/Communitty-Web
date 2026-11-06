@@ -346,7 +346,7 @@ function drawMinimap(ctx, W, H, cam, hovered, player, world, others = []) {
 const W_WORLD = W, H_WORLD = H
 
 // ── Main component ───────────────────────────────────────────────
-export default function WorldMap({ onLocationSelect, komselRows, session }) {
+export default function WorldMap({ onLocationSelect, komselRows, session, active = true }) {
   const canvasRef  = useRef(null)
   const worldRef   = useRef(null)
   const rafId      = useRef(null)
@@ -452,6 +452,7 @@ export default function WorldMap({ onLocationSelect, komselRows, session }) {
   }, [rows])
 
   useEffect(() => {
+    if (!active) return
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
@@ -459,8 +460,10 @@ export default function WorldMap({ onLocationSelect, komselRows, session }) {
     if (!worldRef.current) worldRef.current = buildWorld(resolveLocations(null))
 
     const resize = () => {
-      canvas.width  = canvas.offsetWidth
-      canvas.height = canvas.offsetHeight
+      const width = canvas.offsetWidth
+      const height = canvas.offsetHeight
+      if (canvas.width !== width) canvas.width = width
+      if (canvas.height !== height) canvas.height = height
     }
     resize()
     window.addEventListener('resize', resize)
@@ -694,6 +697,8 @@ export default function WorldMap({ onLocationSelect, komselRows, session }) {
 
     return () => {
       cancelAnimationFrame(rafId.current)
+      keysRef.current = {}
+      dragRef.current.on = false
       canvas.removeEventListener('mousemove', onMove)
       canvas.removeEventListener('mousedown', onDown)
       canvas.removeEventListener('mouseup',   onUp)
@@ -704,7 +709,7 @@ export default function WorldMap({ onLocationSelect, komselRows, session }) {
       window.removeEventListener('keyup',     onKeyUp)
       window.removeEventListener('blur',      onBlur)
     }
-  }, [])
+  }, [active])
 
   return (
     <div style={{ position:'relative', width:'100%', height:'100%' }}>
@@ -814,7 +819,7 @@ export default function WorldMap({ onLocationSelect, komselRows, session }) {
             }}>{label}</button>
         )
         return (
-          <div style={{ position:'absolute', left:16, bottom:24, display:'grid',
+          <div style={{ position:'absolute', left:16, bottom:active ? 96 : 24, display:'grid',
                         gridTemplateColumns:'repeat(3,54px)', gridTemplateRows:'repeat(2,54px)', gap:6 }}>
             {btn('up','▲',2,1)}{btn('left','◀',1,2)}{btn('down','▼',2,2)}{btn('right','▶',3,2)}
           </div>

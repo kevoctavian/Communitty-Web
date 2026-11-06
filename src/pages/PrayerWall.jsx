@@ -1,6 +1,7 @@
 // src/pages/PrayerWall.jsx
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
+import { Avatar, Button, Card, EmptyState, Field, Textarea } from '../components/ui'
 
 export default function PrayerWall({ session, namaUser }) {
   const [doaList, setDoaList] = useState([])
@@ -95,14 +96,16 @@ export default function PrayerWall({ session, namaUser }) {
       </div>
 
       {/* Post box */}
-      <div className="anim-fadeup delay-60" style={{
+      <Card as="section" className="anim-fadeup delay-60" style={{
         background: 'var(--c-surface)',
         border: `1px solid ${focused ? 'rgba(196,164,216,0.3)' : 'var(--c-border)'}`,
         borderRadius: 20, padding: 24, marginBottom: 28,
         transition: 'border-color 0.3s ease, box-shadow 0.3s ease',
         boxShadow: focused ? '0 0 0 3px rgba(196,164,216,0.08)' : 'none'
       }}>
-        <textarea
+        <Field label="Pokok doa" id="prayer-request-field" hint="Hanya bagikan hal yang nyaman kamu ceritakan kepada komunitas.">
+        <Textarea
+          id="prayer-request-field"
           style={{
             width: '100%', background: 'transparent',
             border: 'none', outline: 'none',
@@ -117,14 +120,21 @@ export default function PrayerWall({ session, namaUser }) {
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
         />
+        </Field>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
           <label style={{
             display: 'flex', alignItems: 'center', gap: 8,
             color: 'var(--c-text2)', fontSize: 13, cursor: 'pointer',
             userSelect: 'none'
           }}>
-            <div
-              onClick={() => setIsAnonymous(!isAnonymous)}
+            <input
+              type="checkbox"
+              checked={isAnonymous}
+              onChange={e => setIsAnonymous(e.target.checked)}
+              style={{ accentColor: '#C7A2D5', width: 20, height: 20 }}
+            />
+            {/* visual state is carried by the native, keyboard-operable checkbox */}
+            {/*
               style={{
                 width: 18, height: 18, borderRadius: 5,
                 border: `1.5px solid ${isAnonymous ? 'rgba(196,164,216,0.6)' : 'rgba(196,164,216,0.25)'}`,
@@ -134,12 +144,14 @@ export default function PrayerWall({ session, namaUser }) {
               }}
             >
               {isAnonymous && <span style={{ fontSize: 10, color: '#c9a8d6' }}>✓</span>}
-            </div>
+            </div> */}
             Kirim sebagai anonim
           </label>
-          <button
+          <Button
+            variant="primary"
             onClick={handlePostDoa}
             disabled={loading || !isiDoa.trim()}
+            loading={loading}
             className="hover-lift"
             style={{
               padding: '10px 20px',
@@ -154,21 +166,23 @@ export default function PrayerWall({ session, namaUser }) {
             }}
           >
             {loading ? '...' : 'Bagikan ✦'}
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
 
       {/* Prayer list */}
       {doaList.length === 0 ? (
+        <EmptyState title="Belum ada pokok doa" description="Jadilah yang pertama berbagi." icon="✦" />
+        /*
         <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--c-text2)' }}>
           <div style={{ fontSize: 40, marginBottom: 16, opacity: 0.4 }}>✧</div>
           <div style={{ fontSize: 15, marginBottom: 6 }}>Belum ada pokok doa</div>
           <div style={{ fontSize: 13, opacity: 0.6 }}>Jadilah yang pertama berbagi</div>
-        </div>
+        </div> */
       ) : (
         <div className="stagger-children" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {doaList.map(doa => (
-            <div key={doa.id} className="hover-glow" style={{
+            <Card as="article" key={doa.id} className="hover-glow" style={{
               background: 'var(--c-surface)',
               border: '1px solid var(--c-border)',
               borderRadius: 16, padding: '18px 20px',
@@ -176,6 +190,8 @@ export default function PrayerWall({ session, namaUser }) {
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Avatar name={doa.is_anonymous ? 'Anonim' : (doa.nama_user || 'Anggota')} alt={doa.is_anonymous ? 'Anggota anonim' : `Avatar ${doa.nama_user || 'anggota'}`} size="sm" />
+                  {/*
                   <div style={{
                     width: 32, height: 32, borderRadius: '50%',
                     background: 'linear-gradient(135deg, #3d1f5c, #572039)',
@@ -183,7 +199,7 @@ export default function PrayerWall({ session, namaUser }) {
                     fontSize: 13, fontWeight: 700, color: 'white', flexShrink: 0
                   }}>
                     {doa.is_anonymous ? '?' : (doa.nama_user?.[0] || '?')}
-                  </div>
+                  </div> */}
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-text)' }}>
                       {doa.is_anonymous ? 'Anonim' : doa.nama_user}
@@ -203,8 +219,10 @@ export default function PrayerWall({ session, namaUser }) {
                 {doa.isi_doa}
               </p>
 
-              <button
+              <Button
+                variant="secondary"
                 onClick={() => handleDoakan(doa.id, sudahDoa[doa.id])}
+                aria-pressed={Boolean(sudahDoa[doa.id])}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 6,
                   padding: '6px 14px',
@@ -230,8 +248,8 @@ export default function PrayerWall({ session, namaUser }) {
                 }}>
                   {doa.pray_count}
                 </span>
-              </button>
-            </div>
+              </Button>
+            </Card>
           ))}
         </div>
       )}
