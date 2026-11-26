@@ -1,0 +1,21 @@
+.komsel-member-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  min-height: 156px;
+  padding: 18px 12px;
+  text-align: center;
+}
+
+.komsel-member-card .ui-avatar { margin-bottom: 2px; }
+.komsel-member-dialog .ui-dialog__body { text-align: center; }
+.komsel-member-detail { display: grid; justify-items: center; gap: 12px; }
+.komsel-member-detail > .ui-avatar { width: 80px; height: 80px; font-size: 24px; }
+.komsel-member-detail p { max-width: 44ch; margin: 0; color: var(--ui-text-muted); line-height: 1.6; }
+.komsel-member-detail .komsel-member-detail__role { color: var(--ui-accent); font-weight: 600; }
+.komsel-member-detail .ui-button { min-width: min(100%, 220px); }
+
+@media (max-width: 480px) {
+  .komsel-member-card { min-height: 144px; padding: 14px 8px; }
+}

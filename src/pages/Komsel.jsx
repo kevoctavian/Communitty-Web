@@ -1,7 +1,8 @@
 // src/pages/Komsel.jsx
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../supabase'
-import { SegmentedControl, Spinner } from '../components/ui'
+import { Avatar, Button, Card, Dialog, SegmentedControl, Spinner } from '../components/ui'
+import './Komsel.ui.css'
 
 export default function Komsel({ session }) {
   const [komselData, setKomselData] = useState(null)
@@ -241,16 +242,11 @@ export default function Komsel({ session }) {
       {activeTab === 'anggota' && (
         <div style={s.anggotaGrid}>
           {anggota.map(a => (
-            <div key={a.id} style={s.anggotaCard} onClick={() => setSelectedAnggota(a)}>
-              <div style={s.avatar(a.foto_profil)}>
-                {a.foto_profil
-                  ? <img src={a.foto_profil} alt={a.nama} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  : (a.nama?.[0] || '?')
-                }
-              </div>
+            <Card as="button" type="button" interactive key={a.id} className="komsel-member-card" onClick={() => setSelectedAnggota(a)}>
+              <Avatar src={a.foto_profil} name={a.nama || 'Anggota'} alt={a.nama ? `Foto ${a.nama}` : 'Avatar anggota'} size="lg" />
               <div style={s.anggotaNama}>{a.nama || 'Anggota'}</div>
               <div style={s.anggotaRole}>{a.role || 'Anggota'}</div>
-            </div>
+            </Card>
           ))}
         </div>
       )}
@@ -270,24 +266,14 @@ export default function Komsel({ session }) {
       )}
 
       {/* Modal Profil Anggota */}
-      {selectedAnggota && (
-        <div style={s.modal} onClick={() => setSelectedAnggota(null)}>
-          <div style={s.modalCard} onClick={e => e.stopPropagation()}>
-            <div style={s.modalAvatar}>
-              {selectedAnggota.foto_profil
-                ? <img src={selectedAnggota.foto_profil} alt={selectedAnggota.nama} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                : (selectedAnggota.nama?.[0] || '?')
-              }
-            </div>
-            <div style={s.modalNama}>{selectedAnggota.nama}</div>
-            <div style={s.modalRole}>{selectedAnggota.role || 'Anggota Komsel'}</div>
-            <div style={s.modalBio}>
-              {selectedAnggota.bio || 'Belum ada biografi. Edit di halaman Profil!'}
-            </div>
-            <button style={s.closeBtn} onClick={() => setSelectedAnggota(null)}>Tutup</button>
-          </div>
-        </div>
-      )}
+      <Dialog open={Boolean(selectedAnggota)} onClose={() => setSelectedAnggota(null)} title={selectedAnggota?.nama || 'Profil anggota'} className="komsel-member-dialog">
+        {selectedAnggota && <div className="komsel-member-detail">
+          <Avatar src={selectedAnggota.foto_profil} name={selectedAnggota.nama || 'Anggota'} alt={selectedAnggota.nama ? `Foto ${selectedAnggota.nama}` : 'Avatar anggota'} size="lg" />
+          <p className="komsel-member-detail__role">{selectedAnggota.role || 'Anggota Komsel'}</p>
+          <p>{selectedAnggota.bio || 'Belum ada biografi. Edit di halaman Profil!'}</p>
+          <Button variant="secondary" onClick={() => setSelectedAnggota(null)}>Tutup</Button>
+        </div>}
+      </Dialog>
     </div>
   )
 }

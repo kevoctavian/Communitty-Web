@@ -1,0 +1,32 @@
+- main [ref=e3]:
+  - generic [ref=e4]:
+    - region "AbbaYouth" [ref=e5]:
+      - img "Logo resmi AbbaYouth Barat" [ref=e6]
+      - img "welcome to the family" [ref=e8]
+      - generic [ref=e46]:
+        - paragraph [ref=e47]: ABBAYOUTH COMMUNITY
+        - heading "Komunitas Sel" [level=1] [ref=e48]
+        - paragraph [ref=e49]: Bertumbuh bersamadalam kasih Tuhan.
+      - paragraph [ref=e50]: Sebuah rumah untuk berjalan bersama dalam iman.
+    - region [ref=e51]:
+      - generic [ref=e52]:
+        - paragraph [ref=e53]: RUANG KEBERSAMAANMU
+        - heading "Selamat datang kembali" [level=2] [ref=e54]
+        - paragraph [ref=e55]: Masuk dan lanjutkan perjalananmu bersama komunitas.
+      - group "Pilih masuk atau daftar" [ref=e56]:
+        - button "Masuk" [pressed] [ref=e57] [cursor=pointer]
+        - button "Daftar" [ref=e58] [cursor=pointer]
+      - generic [ref=e59]:
+        - generic [ref=e60]:
+          - generic [ref=e61]: Email
+          - textbox "Email" [ref=e62]:
+            - /placeholder: nama@email.com
+        - generic [ref=e63]:
+          - generic [ref=e64]: Password
+          - generic [ref=e65]:
+            - textbox "Password" [ref=e66]:
+              - /placeholder: Masukkan password
+            - button "Tampilkan password" [ref=e67] [cursor=pointer]
+        - button "Masuk ke komunitas" [ref=e68] [cursor=pointer]:
+          - generic [ref=e69]: Masuk ke komunitas →
+      - generic [ref=e70]: DIPERTEMUKAN UNTUK BERTUMBUH
