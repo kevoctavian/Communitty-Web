@@ -30,6 +30,14 @@ export const BASE_LOCATIONS = [
     radius: 110, color: '#1f3d2c', accent: '#B6D8B1',
     description: 'Tempat yang tenang untuk berdoa, merenung, dan mendengar suara Tuhan.',
   },
+  {
+    // Hub kedua pengganti navbar: Komsel & Profil. Digambar dengan paviliun (style 1).
+    id: 'balai-komunitas', type: 'hub', style: 1,
+    name: 'Balai Komunitas', subtitle: 'Komsel & Profil',
+    x: 1600, y: 540, w: 300, h: 200,
+    radius: 170, color: '#2a1545', accent: '#e0a8b8',
+    description: 'Rumah bagi komsel dan profilmu di komunitas.',
+  },
 ]
 
 // ── Preset komsel yang sudah ada (posisi, bentuk, dan jalan yang sudah dirancang) ──
@@ -51,6 +59,8 @@ export const KOMSEL_PRESETS = [
 ]
 
 const GARDEN_ROAD = [[1480,1050],[1200,900],[950,750],[700,680]]
+// Dari plaza gereja, melingkar di sisi barat gereja, naik ke Balai Komunitas
+const HUB_ROAD = [[1440,1010],[1380,880],[1420,740],[1530,660],[1600,660]]
 
 // Jalan penghubung antar-lokasi (hanya digambar jika kedua lokasi masih di posisi preset)
 const LINK_ROADS = [
@@ -155,7 +165,7 @@ function generatedRoad(loc) {
 
 // Mengembalikan daftar waypoint jalan (belum dihaluskan)
 export function buildRoads(locations) {
-  const roads = [GARDEN_ROAD]
+  const roads = [GARDEN_ROAD, HUB_ROAD]
   const unmoved = new Set(['garden'])
   locations.forEach(loc => {
     if (loc.type !== 'komsel') return

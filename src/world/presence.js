@@ -7,6 +7,8 @@
 //    realtime.messages (lihat supabase-realtime-world.sql) yang bisa ikut.
 //  - Hanya posisi di dunia virtual + nama yang dikirim. Tidak ada lokasi nyata.
 
+import { characterLook, isCharId } from './characters'
+
 export const CHANNEL = 'world:main'
 
 const MOVE_INTERVAL = 180      // ms antar pesan saat bergerak (~5 pesan/detik)
@@ -30,8 +32,9 @@ export function lookFor(id) {
   }
 }
 
-export function createPresence({ client, userId, nama, komsel, visible }) {
+export function createPresence({ client, userId, nama, komsel, visible, char }) {
   const remotes = new Map()
+  let charId = isCharId(char) ? char : null
   let status = 'connecting'          // 'connecting' | 'online' | 'offline'
   let show = !!visible
   let last = { x: -1, y: -1, d: '', m: false }
@@ -54,6 +57,7 @@ export function createPresence({ client, userId, nama, komsel, visible }) {
     }
     r.tx = clamp(x, 0, WORLD_W); r.ty = clamp(y, 0, WORLD_H)
     if (DIRS.includes(payload.d)) r.dir = payload.d
+    if (isCharId(payload.c)) { if (r.char !== payload.c) { r.char = payload.c; r.look = characterLook(payload.c) } }
     r.name = String(payload.n || 'Anggota').slice(0, 18)
     r.komsel = String(payload.k || '').slice(0, 24)
     r.seen = performance.now()
@@ -77,6 +81,8 @@ export function createPresence({ client, userId, nama, komsel, visible }) {
     remotes,
     count: () => remotes.size,
 
+    setChar(c) { charId = isCharId(c) ? c : null; last = { x: -1, y: -1, d: '', m: false } },
+
     setVisible(v) {
       show = !!v
       if (status !== 'online') return
@@ -92,7 +98,7 @@ export function createPresence({ client, userId, nama, komsel, visible }) {
       if ((changed && now - lastAt >= MOVE_INTERVAL) || now - lastAt >= HEARTBEAT) {
         last = { x, y, d: player.dir, m: !!player.moving }
         lastAt = now
-        channel.send({ type: 'broadcast', event: 'pos', payload: { id: userId, n: nama, k: komsel || '', x, y, d: player.dir } })
+        channel.send({ type: 'broadcast', event: 'pos', payload: { id: userId, n: nama, k: komsel || '', x, y, d: player.dir, c: charId } })
           .catch(() => {})
       }
     },

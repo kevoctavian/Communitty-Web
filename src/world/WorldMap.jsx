@@ -12,7 +12,11 @@ import { createPresence } from './presence'
 import { resolveLocations, buildRoads, fetchKomselRows } from './worldData'
 import {
   createPlayer, updatePlayer, drawPlayer, drawNameTag, createCollision, nearestLocation,
+  interactPoint, INTERACT_RANGE, PLAYER_SPEED,
 } from './player'
+import { characterLook } from './characters'
+import { HUBS, HUB_IDS } from './hubs'
+import './worldUi.css'
 
 // ── World configuration ──────────────────────────────────────────
 const W = 3200, H = 2200  // world dimensions
@@ -245,6 +249,32 @@ function drawNoticeboard(ctx, x, y, t) {
   ctx.restore()
 }
 
+// Penanda bangunan hub: lencana bernomor + panah yang memantul di atas atap
+function drawHubMarker(ctx, loc, t, zoom) {
+  const hub = HUBS[loc.id]
+  if (!hub) return
+  const k = Math.min(2.2, Math.max(1, 0.85 / zoom))
+  const top = loc.type === 'church' ? loc.y - 330 : loc.y - 215
+  const bounce = Math.sin(t * 3.2) * 6
+  ctx.save()
+  ctx.translate(loc.x, top + bounce); ctx.scale(k, k)
+  ctx.font = '700 15px DM Sans, sans-serif'
+  const label = hub.badge
+  const tw = ctx.measureText(label).width
+  const w = tw + 58, h = 34
+  ctx.fillStyle = 'rgba(20,12,30,0.94)'; ctx.strokeStyle = 'rgba(232,195,106,0.85)'; ctx.lineWidth = 1.6
+  ctx.beginPath(); ctx.roundRect(-w / 2, -h, w, h, 17); ctx.fill(); ctx.stroke()
+  ctx.fillStyle = '#8a2a50'
+  ctx.beginPath(); ctx.arc(-w / 2 + 18, -h / 2, 12, 0, Math.PI * 2); ctx.fill()
+  ctx.fillStyle = '#fff'; ctx.font = '700 11px DM Sans, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+  ctx.fillText(hub.number, -w / 2 + 18, -h / 2 + 1)
+  ctx.fillStyle = '#F4EEF7'; ctx.font = '700 15px DM Sans, sans-serif'; ctx.textAlign = 'left'
+  ctx.fillText(label, -w / 2 + 38, -h / 2 + 1)
+  ctx.fillStyle = 'rgba(232,195,106,0.95)'
+  ctx.beginPath(); ctx.moveTo(-8, 2); ctx.lineTo(8, 2); ctx.lineTo(0, 14); ctx.closePath(); ctx.fill()
+  ctx.restore()
+}
+
 function drawInteractionHint(ctx, loc, t) {
   const pulse = Math.sin(t * 2.5) * 0.2 + 0.8
   ctx.save()
@@ -307,10 +337,11 @@ function drawMinimap(ctx, W, H, cam, hovered, player, world, others = []) {
     const mx = mm.x + loc.x*sx, my = mm.y + loc.y*sy
     const isH = hovered === loc.id
     ctx.fillStyle = loc.type === 'church' ? (isH ? '#F4EEF7' : '#C7A2D5')
+                  : loc.type === 'hub' ? (isH ? '#F4EEF7' : '#e0a8b8')
                   : loc.type === 'garden' ? (isH ? '#F4EEF7' : '#B6D8B1')
                   : (isH ? '#F4EEF7' : '#8a6aa6')
     ctx.beginPath()
-    ctx.arc(mx, my, loc.type === 'church' ? 6 : 4, 0, Math.PI*2)
+    ctx.arc(mx, my, loc.type === 'church' || loc.type === 'hub' ? 6 : 4, 0, Math.PI*2)
     ctx.fill()
     if (isH) {
       ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1.5
@@ -346,7 +377,7 @@ function drawMinimap(ctx, W, H, cam, hovered, player, world, others = []) {
 const W_WORLD = W, H_WORLD = H
 
 // ── Main component ───────────────────────────────────────────────
-export default function WorldMap({ onLocationSelect, komselRows, session, active = true }) {
+export default function WorldMap({ onLocationSelect, komselRows, session, active = true, apiRef, panelOpen = false, charId }) {
   const canvasRef  = useRef(null)
   const worldRef   = useRef(null)
   const rafId      = useRef(null)
@@ -368,6 +399,8 @@ export default function WorldMap({ onLocationSelect, komselRows, session, active
   const interactRef = useRef(null)
   const selectRef   = useRef(onLocationSelect)
   const [near, setNear] = useState(null)
+  const charRef = useRef(charId)
+  const guideEls = useRef({})
 
   // Multiplayer: anggota lain di peta
   const presenceRef = useRef(null)
@@ -420,11 +453,18 @@ export default function WorldMap({ onLocationSelect, komselRows, session, active
       // Kartu nama untuk karakter sendiri (tetap tampil walau sedang "disembunyikan" dari orang lain)
       playerRef.current.name = nama.slice(0, 18)
       playerRef.current.komsel = komsel.slice(0, 24)
-      net = createPresence({ client: supabase, userId, nama: nama.slice(0, 18), komsel: komsel.slice(0, 24), visible: visibleRef.current })
+      net = createPresence({ client: supabase, userId, nama: nama.slice(0, 18), komsel: komsel.slice(0, 24), visible: visibleRef.current, char: charRef.current })
       presenceRef.current = net
     })()
     return () => { dead = true; net?.destroy(); presenceRef.current = null }
   }, [userId])
+
+  // Karakter pilihan: tampilan sendiri + kabari anggota lain
+  useEffect(() => {
+    charRef.current = charId
+    playerRef.current.look = characterLook(charId)
+    presenceRef.current?.setChar?.(charId)
+  }, [charId])
 
   // Tombol "Tampilkan saya": simpan pilihan & beri tahu channel
   useEffect(() => {
@@ -467,6 +507,26 @@ export default function WorldMap({ onLocationSelect, komselRows, session, active
     }
     resize()
     window.addEventListener('resize', resize)
+
+    // Kamera menghampiri bangunan; digeser ke kiri agar tidak tertutup kartu di kanan
+    const focusLoc = (loc) => {
+      followRef.current = false
+      const tz = loc.type === 'church' ? 0.9 : loc.type === 'hub' ? 0.95 : 1.1
+      const shift = window.innerWidth > 820 ? 210 : 0
+      camRef.current.tz = tz
+      camRef.current.tx = loc.x + shift / tz
+      camRef.current.ty = loc.y
+    }
+    if (apiRef) apiRef.current = {
+      zoomIn:  () => { camRef.current.tz = Math.min(2.2, camRef.current.tz * 1.25) },
+      zoomOut: () => { camRef.current.tz = Math.max(0.2, camRef.current.tz / 1.25) },
+      home:    () => { followRef.current = false; camRef.current.tx = 1600; camRef.current.ty = 1100; camRef.current.tz = 0.62 },
+      focus:   (id) => {
+        const loc = worldRef.current?.locations.find(l => l.id === id)
+        if (loc) focusLoc(loc)
+        return loc || null
+      },
+    }
 
     const onMove = (e) => {
       const r = canvas.getBoundingClientRect()
@@ -526,9 +586,7 @@ export default function WorldMap({ onLocationSelect, komselRows, session, active
       const wy = (sy - canvas.height/2) / cam.zoom + cam.y
       worldRef.current.locations.forEach(loc => {
         if (Math.hypot(wx - loc.x, wy - loc.y) < loc.radius) {
-          followRef.current = false
-          camRef.current.tx = loc.x; camRef.current.ty = loc.y
-          camRef.current.tz = loc.type === 'church' ? 0.9 : 1.1
+          focusLoc(loc)
           selectRef.current?.(loc)
         }
       })
@@ -551,9 +609,7 @@ export default function WorldMap({ onLocationSelect, komselRows, session, active
     const interact = () => {
       const loc = worldRef.current.locations.find(l => l.id === nearRef.current)
       if (!loc) return
-      followRef.current = false
-      camRef.current.tx = loc.x; camRef.current.ty = loc.y
-      camRef.current.tz = loc.type === 'church' ? 0.9 : 1.1
+      focusLoc(loc)
       selectRef.current?.(loc)
     }
     interactRef.current = interact
@@ -600,6 +656,19 @@ export default function WorldMap({ onLocationSelect, komselRows, session, active
         const nl = nearestLocation(player, worldRef.current.locations)
         const nid = nl ? nl.id : null
         if (nid !== nearRef.current) { nearRef.current = nid; setNear(nl) }
+
+        // Panah penunjuk arah ke tiap hub (langsung ke DOM, tanpa re-render React)
+        HUB_IDS.forEach(id => {
+          const el = guideEls.current[id]
+          const loc = worldRef.current.locations.find(l => l.id === id)
+          if (!el || !loc) return
+          const ip = interactPoint(loc)
+          const dx = ip.x - player.x, dy = ip.y - player.y, dist = Math.hypot(dx, dy)
+          const arrow = el.querySelector('.wd-guide-arrow'), txt = el.querySelector('.wd-guide-dist')
+          if (arrow) arrow.style.transform = dist < INTERACT_RANGE ? 'none' : `rotate(${Math.atan2(dx, -dy) * 180 / Math.PI}deg)`
+          if (arrow) arrow.textContent = dist < INTERACT_RANGE ? '✓' : '↑'
+          if (txt) txt.textContent = dist < INTERACT_RANGE ? 'Kamu di sini' : `±${Math.max(1, Math.round(dist / PLAYER_SPEED))} dtk berjalan`
+        })
 
         // ── Multiplayer: kirim posisi sendiri, haluskan posisi anggota lain ──
         const net = presenceRef.current
@@ -676,6 +745,8 @@ export default function WorldMap({ onLocationSelect, komselRows, session, active
         // Cahaya senja ungu + cahaya hangat dari lentera & jendela
         drawDuskLight(ctx, art.lights, t)
 
+        worldRef.current.locations.forEach(loc => { if (HUBS[loc.id]) drawHubMarker(ctx, loc, t, cam.zoom) })
+
         actors.forEach(a => drawNameTag(ctx, a))   // label nama selalu terbaca
 
         worldRef.current.locations.forEach(loc => { if (hovRef.current === loc.id) drawInteractionHint(ctx, loc, t) })
@@ -697,6 +768,7 @@ export default function WorldMap({ onLocationSelect, komselRows, session, active
 
     return () => {
       cancelAnimationFrame(rafId.current)
+      if (apiRef) apiRef.current = null
       keysRef.current = {}
       dragRef.current.on = false
       canvas.removeEventListener('mousemove', onMove)
@@ -709,7 +781,7 @@ export default function WorldMap({ onLocationSelect, komselRows, session, active
       window.removeEventListener('keyup',     onKeyUp)
       window.removeEventListener('blur',      onBlur)
     }
-  }, [active])
+  }, [active, apiRef])
 
   return (
     <div style={{ position:'relative', width:'100%', height:'100%' }}>
@@ -738,19 +810,28 @@ export default function WorldMap({ onLocationSelect, komselRows, session, active
         </div>
       )}
 
-      {/* Controls */}
-      <div style={{
-        position:'absolute', bottom:145, right:12,
-        background:'rgba(10,6,18,0.85)',
-        border:'1px solid rgba(199,162,213,0.12)',
-        borderRadius:10, padding:'10px 14px',
-        fontFamily:'DM Sans,sans-serif', fontSize:11, color:'#AAA0B5', lineHeight:1.9
-      }}>
-        <div style={{ color:'#C7A2D5', fontWeight:700, marginBottom:4, fontSize:10, letterSpacing:'0.08em' }}>KONTROL</div>
-        <div>⌨ WASD / panah — jalan</div>
-        <div>E — masuk lokasi terdekat</div>
-        <div>🖱 Drag — geser peta · Scroll — zoom</div>
-        <div>👆 Klik — buka lokasi</div>
+      {/* Zoom (gaya LanternWick) */}
+      <div className={`wd-zoom${panelOpen ? ' is-shifted' : ''}`} role="group" aria-label="Zoom peta">
+        <button type="button" onClick={() => apiRef?.current?.zoomIn()} aria-label="Perbesar">+</button>
+        <button type="button" onClick={() => apiRef?.current?.zoomOut()} aria-label="Perkecil">−</button>
+        <button type="button" onClick={() => apiRef?.current?.home()} aria-label="Lihat seluruh desa">⌂</button>
+      </div>
+
+      {!touch && <div className="wd-hint">WASD jalan · E masuk · Scroll zoom · Klik bangunan</div>}
+
+      {/* Panah penunjuk ke bangunan */}
+      <div className="wd-guides">
+        {HUB_IDS.map(id => (
+          <button key={id} type="button" className="wd-guide" ref={el => { guideEls.current[id] = el }}
+                  onClick={() => { const loc = apiRef?.current?.focus(id); if (loc) onLocationSelect?.(loc) }}
+                  aria-label={`Menuju ${HUBS[id].badge}`}>
+            <span className="wd-guide-arrow" aria-hidden="true">↑</span>
+            <span className="wd-guide-txt">
+              <span>{HUBS[id].badge}</span>
+              <span className="wd-guide-dist"> </span>
+            </span>
+          </button>
+        ))}
       </div>
 
       {/* Status multiplayer */}
@@ -784,7 +865,7 @@ export default function WorldMap({ onLocationSelect, komselRows, session, active
           <button
             onClick={() => interactRef.current?.()}
             style={{
-              position:'absolute', left:'50%', bottom:28, transform:'translateX(-50%)',
+              position:'absolute', left:'50%', bottom:touch ? 190 : 28, transform:'translateX(-50%)',
               display:'flex', alignItems:'center', gap:12,
               background:'rgba(16,10,24,0.92)', color:'#F4EEF7',
               border:`1px solid ${nl.accent || '#C7A2D5'}`, borderRadius:14,

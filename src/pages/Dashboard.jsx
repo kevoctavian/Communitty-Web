@@ -1,5 +1,5 @@
 // src/pages/Dashboard.jsx
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabase'
 import PrayerWall from './PrayerWall'
 import Riwayat from './Riwayat'
@@ -16,6 +16,7 @@ import AtmosphericBg from '../components/AtmosphericBg'
 import WorldPage from './WorldPage'
 import abbYouthLogo from '../assets/abbayouth-logo.png'
 import './AppShell.css'
+import { useDailyQuests } from '../world/quests'
 
 const MOODS = [
   { emoji: '😊', label: 'Bersyukur', value: 'bersyukur' },
@@ -35,20 +36,28 @@ export default function Dashboard({ session }) {
   const [namaUser, setNamaUser] = useState('')
   const [streak, setStreak] = useState(0)
   const [halaman, setHalaman] = useState('world')
-  const [moreOpen, setMoreOpen] = useState(false)
+  const [, setMoreOpen] = useState(false)
   const [toast, setToast] = useState(null)
   const showToast = (message, type = 'info') => {
     setToast({ message, type, id: Date.now() })
   }
   const [mascotMode, setMascotMode] = useState('welcome')
+  const quests = useDailyQuests(session.user.id, {
+    onComplete: (q, all) => showToast(all ? '🕊 Semua quest hari ini selesai!' : `✓ Quest selesai: ${q.title}`, 'success'),
+  })
   const navigate = (page) => {
     setHalaman(page)
     setMoreOpen(false)
+    if (page !== 'world') quests.visit(page)   // quest 'kunjungi' selesai saat halaman dibuka
   }
+  const worldStats = useMemo(() => ({ streak, sudahCheckin, namaUser }), [streak, sudahCheckin, namaUser])
 
   useEffect(() => {
     loadUserData()
   }, [])
+
+  // Check-in yang sudah ada hari ini (dari database) juga menuntaskan quest check-in
+  useEffect(() => { if (sudahCheckin) quests.complete('checkin') }, [sudahCheckin]) // eslint-disable-line react-hooks/exhaustive-deps
 
 const loadUserData = async () => {
   const { data: profile } = await supabase
@@ -212,29 +221,6 @@ return (
           </div>
         </div>
 
-        {/* Desktop nav */}
-        <nav className="ks-nav" aria-label="Navigasi utama">
-          {[
-            { id: 'world', label: 'World', icon: '◉' },
-            { id: 'dashboard', label: 'Check-in', icon: '✦' },
-            { id: 'prayer',   label: 'Doa',      icon: '🕊' },
-            { id: 'riwayat',  label: 'Riwayat',  icon: '◎' },
-            { id: 'streak',   label: 'Streak',   icon: '⚡' },
-            { id: 'komsel',   label: 'Komsel',   icon: '◈' },
-            { id: 'profil',   label: 'Profil',   icon: '◉' },
-          ].map(nav => (
-            <button
-              key={nav.id}
-              className={`ks-nav-btn ${halaman === nav.id ? 'active' : ''}`}
-              onClick={() => navigate(nav.id)}
-              aria-current={halaman === nav.id ? 'page' : undefined}
-            >
-              <span className="ks-nav-icon">{nav.icon}</span>
-              {nav.label}
-            </button>
-          ))}
-        </nav>
-
         {/* Actions */}
         <div className="ks-topbar-actions">
           {streak > 0 && (
@@ -251,7 +237,7 @@ return (
 
     {/* The World stays mounted beneath every authenticated feature page. */}
     <div className="ks-world-shell" aria-hidden={halaman !== 'world'} inert={halaman !== 'world'}>
-      <WorldPage session={session} embedded active={halaman === 'world'} onNavigate={navigate} />
+      <WorldPage session={session} embedded active={halaman === 'world'} onNavigate={navigate} quests={quests} stats={worldStats} />
     </div>
 
     {/* Main content */}
@@ -267,7 +253,7 @@ return (
           session={session}
           namaUser={namaUser}
           streak={streak}
-          onStreakUpdate={(s) => { setStreak(s); showToast(`🔥 Streak ${s} hari!`, 'streak') }}
+          onStreakUpdate={(s) => { setStreak(s); showToast(`🔥 Streak ${s} hari!`, 'streak'); quests.complete('checkin') }}
           onMoodChange={setMascotMode}
         />
       )}
@@ -309,55 +295,6 @@ return (
         </div>}
     </main>
 
-    {/* Mobile bottom nav */}
-    <nav className="ks-bottom-nav" aria-label="Navigasi mobile">
-      {[
-        { id: 'world', label: 'World', icon: '⌂' },
-        { id: 'dashboard', label: 'Check-in', icon: '✦' },
-        { id: 'prayer', label: 'Doa', icon: '♡' },
-        { id: 'komsel', label: 'Komsel', icon: '◈' },
-      ].map(nav => (
-        <button
-          key={nav.id}
-          type="button"
-          className={`ks-bottom-nav-btn ${halaman === nav.id ? 'active' : ''}`}
-          onClick={() => navigate(nav.id)}
-          aria-current={halaman === nav.id ? 'page' : undefined}
-        >
-          <span className="ks-bottom-nav-icon" aria-hidden="true">{nav.icon}</span>
-          <span>{nav.label}</span>
-        </button>
-      ))}
-      <div className="ks-more-wrap" onKeyDown={e => {
-        if (e.key === 'Escape') {
-          setMoreOpen(false)
-          e.currentTarget.querySelector('[aria-controls="ks-more-menu"]')?.focus()
-        }
-      }}>
-        <button
-          className={`ks-bottom-nav-btn${moreOpen || ['riwayat', 'streak', 'profil'].includes(halaman) ? ' active' : ''}`}
-          type="button"
-          aria-expanded={moreOpen}
-          aria-controls="ks-more-menu"
-          onClick={() => setMoreOpen(open => !open)}
-        >
-          <span className="ks-bottom-nav-icon" aria-hidden="true">•••</span>
-          <span>Lainnya</span>
-        </button>
-        <div className="ks-more-menu" id="ks-more-menu" role="group" aria-label="Halaman lainnya" hidden={!moreOpen}>
-          {[
-            { id: 'riwayat', label: 'History' },
-            { id: 'streak', label: 'Streak' },
-            { id: 'profil', label: 'Profil' },
-          ].map(nav => (
-            <button key={nav.id} type="button" onClick={() => navigate(nav.id)} aria-current={halaman === nav.id ? 'page' : undefined}>
-              {nav.label}
-            </button>
-          ))}
-        </div>
-      </div>
-    </nav>
-    
     {toast && (
       <Toast
         key={toast.id}

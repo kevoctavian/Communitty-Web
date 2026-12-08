@@ -83,7 +83,7 @@
 .ks-more-menu button:focus-visible { outline: 2px solid var(--color-focus-ring, #D9B8E8); outline-offset: 1px; }
 
 @media (max-width: 640px) {
-  .ks-content--feature { inset-block-end: 72px; }
+  .ks-content--feature { inset-block-end: 0; }
   .ks-feature-back-row { padding-inline: 14px; }
   .ks-feature-shell { padding-bottom: 16px; }
 }
@@ -91,7 +91,7 @@
 @media (max-width: 900px) {
   .ks-nav { display: none; }
   .ks-bottom-nav { display: flex; }
-  .ks-content--feature { inset-block-end: 72px; }
+  .ks-content--feature { inset-block-end: 0; }
   .ks-content--feature > .ks-feature-shell > div[style*="grid-template-columns"] {
     grid-template-columns: minmax(0, 1fr) !important;
   }
