@@ -11,6 +11,7 @@ import CharacterPicker from '../world/CharacterPicker'
 import { HUBS } from '../world/hubs'
 import { TARGET_HUB } from '../world/quests'
 import { loadChar, saveChar, fetchRemoteChar, saveRemoteChar } from '../world/characters'
+import { useWorldMusic } from '../world/useWorldMusic'
 
 // Dunia 3D (three.js) dimuat terpisah. Bila gagal (WebGL tidak ada / error), otomatis memakai peta 2D.
 const World3D = lazy(() => import('../world/World3D'))
@@ -33,6 +34,7 @@ export default function WorldPage({ session, embedded = false, active = true, on
   const [charReady, setCharReady] = useState(() => !!loadChar(uid))   // tahu pasti sudah punya/belum
   const [pickerOpen, setPickerOpen] = useState(false)
   const apiRef = useRef(null)
+  const music = useWorldMusic(active)
   const [flat, setFlat] = useState(wantsFlat)   // true = peta 2D
 
   // Karakter di akun menang atas penyimpanan lokal (supaya sama di semua perangkat).
@@ -112,6 +114,14 @@ export default function WorldPage({ session, embedded = false, active = true, on
         <button type="button" className="wd-pill" onClick={() => setPickerOpen(true)} aria-label="Ganti karakter">
           <span aria-hidden="true">🙂</span><span className="wd-lbl-long">Karakter</span>
         </button>
+        <button type="button" className={`wd-pill${music.on ? ' is-on' : ''}`} onClick={music.toggle}
+                aria-pressed={music.on} aria-label={music.on ? 'Matikan musik latar' : 'Nyalakan musik latar'}>
+          <span aria-hidden="true">{music.on ? '🎵' : '🔇'}</span><span className="wd-lbl-long">Musik</span>
+        </button>
+        {music.on && (
+          <input type="range" className="wd-vol" min="0" max="1" step="0.05" value={music.volume}
+                 onChange={e => music.setVolume(parseFloat(e.target.value))} aria-label="Volume musik" />
+        )}
       </nav>
 
       {questOpen && quests && <QuestPanel quests={quests} onGo={goQuest} onClose={() => setQuestOpen(false)} />}

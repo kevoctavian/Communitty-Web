@@ -117,7 +117,9 @@
 .w3-label b { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 999px; background: #2a1a22; color: #fff; font-size: 11px; }
 .w3-label:hover, .w3-label.is-near { background: #2a1a22; color: #fff; }
 .w3-label:hover b, .w3-label.is-near b { background: #fff; color: #2a1a22; }
-.w3-tag { position: absolute; left: 0; top: 0; padding: 2px 9px; border-radius: 999px; background: rgba(255,253,248,.92); color: #2a1a22; font: 600 11.5px 'DM Sans', sans-serif; white-space: nowrap; box-shadow: 0 2px 8px rgba(40,24,30,.25); pointer-events: none; will-change: transform; }
+.w3-tag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 11px 4px; border-radius: 12px; background: rgba(255,253,248,.94); color: #2a1a22; white-space: nowrap; box-shadow: 0 2px 8px rgba(40,24,30,.25); pointer-events: none; will-change: transform; font-family: 'DM Sans', sans-serif; }
+.w3-tag-name { font-weight: 700; font-size: 12.5px; line-height: 1.2; }
+.w3-tag-komsel { font-weight: 600; font-size: 10.5px; line-height: 1.2; color: #8a2a50; }
 .wd-status { position: absolute; left: 16px; top: 14px; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px; background: rgba(255,253,248,.94); border: 1px solid rgba(60,30,40,.1); color: #2a1a22; font: 500 12.5px 'DM Sans', sans-serif; box-shadow: 0 6px 20px rgba(40,24,30,.18); }
 .wd-led { width: 8px; height: 8px; border-radius: 50%; background: #d4c49b; }
 .wd-led.is-online { background: #4fae3a; } .wd-led.is-offline { background: #b0607a; }
@@ -133,3 +135,7 @@
 .wd-facts dt { color: #6f6168; margin: 0; } .wd-facts dd { margin: 0; font-weight: 600; text-align: right; }
 @media (max-width: 820px) { .wd-mini { width: 120px; height: 88px; right: 10px; } .w3-label { height: 26px; font-size: 12px; } }
 .wd-loading { position: absolute; inset: 0; display: grid; place-items: center; background: #bfe6a0; color: #2a1a22; font: 600 15px 'DM Sans', sans-serif; }
+.wd-vol { width: 74px; height: 4px; margin: 0 8px 0 2px; accent-color: #8a2a50; cursor: pointer; }
+@media (max-width: 820px) { .wd-vol { display: none; } }
+.wd-season { padding: 2px 10px; border-radius: 999px; background: rgba(60,30,40,.07); font-weight: 600; white-space: nowrap; cursor: help; }
+@media (max-width: 820px) { .wd-status-opt { display: none; } }

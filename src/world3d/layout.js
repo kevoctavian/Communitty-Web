@@ -4,6 +4,7 @@
 // Posisi bangunan, jalan, dan tabrakan memakai data yang sama dengan versi 2D.
 
 import { rng, smoothPath, WORLD_W, WORLD_H } from '../world/villageArt'
+import { interactPoint } from '../world/player'
 
 export const S = 0.01
 export const W = WORLD_W
@@ -35,6 +36,39 @@ export function distToPoly(x, y, pts) {
 // Beberapa "gumpalan" halus supaya hutan punya padang & rumpun, bukan grid seragam
 const grove = (x, y) => 0.5 + 0.25 * Math.sin(x / 410 + 1.3) * Math.cos(y / 530) + 0.25 * Math.sin((x + y) / 330 + 0.7)
 
+// Pohon dilihat dari kamera miring 52°: pohon di sisi selatan jalan "menutupi" jalan di belakangnya
+// sejauh tinggi × ~78 px. Fungsi ini memeriksa tapak pohon DAN bayangan pandangnya ke utara.
+const VIEW_PX_PER_UNIT = 78
+
+// Titik dekorasi musiman (pohon Natal, boneka salju): dicari otomatis agar jauh dari jalan, pintu, dan perabot,
+// sehingga tidak pernah menutup atau menghalangi jalan menuju bangunan.
+function pickPropSpots(locations, roads) {
+  const doors = locations.map(interactPoint)
+  const ok = (x, y, roadGap, doorGap) => {
+    if (x < 150 || x > W - 150 || y < 150 || y > H - 250) return false
+    for (const r of roads) if (distToPoly(x, y, r) < roadGap) return false
+    for (const d of doors) if (Math.hypot(x - d.x, y - d.y) < doorGap) return false
+    for (const l of locations) if (Math.hypot(x - l.x, y - l.y) < l.radius + 80) return false
+    if (Math.hypot(x - FOUNTAIN.x, y - FOUNTAIN.y) < 170) return false
+    if ([...LAMPS, ...BENCHES].some(f => Math.hypot(x - f.x, y - f.y) < 110)) return false
+    if (distToPoly(x, y, RIVER) < RIVER_W / 2 + 120) return false
+    return true
+  }
+  const taken = []
+  const near = (anchor, roadGap, doorGap, minApart) => {
+    let best = null, bd = 1e9
+    for (let dx = -360; dx <= 360; dx += 30) for (let dy = -360; dy <= 360; dy += 30) {
+      const x = anchor[0] + dx, y = anchor[1] + dy, d = Math.hypot(dx, dy)
+      if (d < bd && ok(x, y, roadGap, doorGap) && taken.every(t => Math.hypot(t[0] - x, t[1] - y) > minApart)) { best = [x, y]; bd = d }
+    }
+    if (best) taken.push(best)
+    return best
+  }
+  const xmas = [[1380, 1480], [1820, 1480], [1230, 800], [1970, 800]].map(a => near(a, 150, 260, 320)).filter(Boolean)
+  const snowmen = [[1180, 1330], [2020, 1330], [1450, 1800]].map(a => near(a, 110, 220, 260)).filter(Boolean)
+  return { xmas, snowmen }
+}
+
 export function generateLayout(locations, roadsRaw) {
   const R = rng(1207)
   const roads = roadsRaw.map(p => smoothPath(p, 8))
@@ -55,6 +89,17 @@ export function generateLayout(locations, roadsRaw) {
     return true
   }
 
+  const treeH = (kind, sc) => (kind === 'pine' ? 2.1 : 1.9) * sc
+  const hidesView = (x, y, sc, kind) => {
+    const len = treeH(kind, sc) * VIEW_PX_PER_UNIT, lateral = 58 + 52 * sc
+    for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+      const py = y - len * f
+      for (const r of roads) if (distToPoly(x, py, r) < lateral) return true
+      for (const l of locations) if (Math.hypot(x - l.x, py - l.y) < l.radius * 0.95 + 36 * sc) return true
+    }
+    return false
+  }
+
   const EDGE = 380
   const edgeness = (x, y) => {
     const d = Math.min(x, W - x, y, H - y)       // negatif bila di luar dunia
@@ -69,10 +114,10 @@ export function generateLayout(locations, roadsRaw) {
       const p = Math.min(1, 0.26 + 0.7 * grove(x, y) * 0.8 + edgeness(x, y))
       if (R() > p || !free(x, y)) continue
       const outside = edgeness(x, y) > 1
-      trees.push({
-        x, y, s: (outside ? 1.15 : 0.82) + R() * 0.6, rot: R() * Math.PI * 2,
-        kind: R() < 0.62 ? 'pine' : 'leafy', h: (R() - 0.5) * 0.06, l: (R() - 0.5) * 0.12,
-      })
+      const sc = (outside ? 1.15 : 0.82) + R() * 0.6, kind = R() < 0.62 ? 'pine' : 'leafy'
+      const inWorld = x > -150 && x < W + 150 && y > -150 && y < H + 150
+      if (inWorld && hidesView(x, y, sc, kind)) continue
+      trees.push({ x, y, s: sc, rot: R() * Math.PI * 2, kind, h: (R() - 0.5) * 0.06, l: (R() - 0.5) * 0.12 })
     }
   }
 
@@ -112,5 +157,5 @@ export function generateLayout(locations, roadsRaw) {
     }
   })
 
-  return { trees, bushes, flowers, rocks, stones, roads, river: RIVER }
+  return { trees, bushes, flowers, rocks, stones, roads, river: RIVER, props: pickPropSpots(locations, roads) }
 }

@@ -4,11 +4,12 @@ import * as THREE from 'three'
 import { createCollision } from '../world/player'
 import { S, W, H, FOUNTAIN, LAMPS, BENCHES, RIVER, RIVER_W, generateLayout, distToPoly } from './layout'
 import * as MD from './models'
+import { PALETTES } from './seasons'
 
 const FOV = 32, PITCH = 52 * Math.PI / 180
 const D_MIN = 4.5, D_MAX = 30
 
-export function createEngine({ canvas, coarse = false }) {
+export function createEngine({ canvas, coarse = false, season: season0 = 'summer' }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !coarse, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2))
   renderer.shadowMap.enabled = true
@@ -19,7 +20,8 @@ export function createEngine({ canvas, coarse = false }) {
   scene.fog = new THREE.Fog('#c9e8a8', 40, 95)
   const camera = new THREE.PerspectiveCamera(FOV, 1.6, 0.5, 220)
 
-  scene.add(new THREE.HemisphereLight('#eaf6ff', '#8fae4a', 1.25))
+  const hemi = new THREE.HemisphereLight('#eaf6ff', '#8fae4a', 1.25)
+  scene.add(hemi)
   const sun = new THREE.DirectionalLight('#fff1d2', 2.3)
   sun.castShadow = true
   sun.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048)
@@ -32,12 +34,23 @@ export function createEngine({ canvas, coarse = false }) {
   const cam = { x: 16, z: 12.5, d: 22, tx: 16, tz: 12.5, td: 22 }
   const size = { w: 800, h: 500 }
 
+  let season = PALETTES[season0] ? season0 : 'summer'
+  let lastArgs = null, lastCandles = null, layoutCache = null
   let world = null            // { group, buildings: Map, hits: [], garden, riverFx, arrows: [], ring, locations }
   let blocked = () => false
   let treesForCollision = []
 
   const figs = new Map()      // 'me' | id → { fig, sig }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), v3 = new THREE.Vector3()
+
+  // suasana (langit, kabut, cahaya) mengikuti musim
+  function applyAtmosphere() {
+    const P = PALETTES[season]
+    scene.background.set(P.bg); scene.fog.color.set(P.fog); scene.fog.near = P.fogRange[0]; scene.fog.far = P.fogRange[1]
+    hemi.color.set(P.hemi[0]); hemi.groundColor.set(P.hemi[1]); hemi.intensity = P.hemi[2]
+    sun.color.set(P.sun[0]); sun.intensity = P.sun[1]
+  }
+  applyAtmosphere()
 
   function disposeWorld() {
     if (!world) return
@@ -48,18 +61,22 @@ export function createEngine({ canvas, coarse = false }) {
 
   function setWorld(locations, roadsRaw) {
     disposeWorld()
-    const layout = generateLayout(locations, roadsRaw)
+    lastArgs = { locations, roadsRaw }
+    const P = PALETTES[season]
+    const key = locations.map(l => `${l.id}@${l.x},${l.y}`).join('|') + roadsRaw.length
+    if (!layoutCache || layoutCache.key !== key) layoutCache = { key, layout: generateLayout(locations, roadsRaw) }
+    const layout = layoutCache.layout
     const group = new THREE.Group()
-    group.add(MD.makeGround(), MD.makeForest(layout))
-    const river = MD.makeRiver(); group.add(river.group)
-    LAMPS.forEach(l => group.add(MD.makeLamp(l.x, l.y)))
+    group.add(MD.makeGround(P), MD.makeForest(layout, P))
+    const river = MD.makeRiver(P); group.add(river.group)
+    LAMPS.forEach(l => group.add(MD.makeLamp(l.x, l.y, season === 'natal' ? 1.7 : 0.9)))
     BENCHES.forEach(b => group.add(MD.makeBench(b.x, b.y)))
     group.add(MD.makeFountain(FOUNTAIN.x, FOUNTAIN.y))
 
     const buildings = new Map(), hits = [], arrows = []
     let garden = null
     locations.forEach(loc => {
-      const b = loc.type === 'garden' ? MD.makeGarden(loc) : MD.makeBuilding(loc)
+      const b = loc.type === 'garden' ? MD.makeGarden(loc) : MD.makeBuilding(loc, P.snowCap)
       if (loc.type === 'garden') garden = b
       group.add(b.group); hits.push(b.hit); buildings.set(loc.id, { ...b, loc })
       if (loc.type === 'church' || loc.type === 'hub') {
@@ -69,11 +86,14 @@ export function createEngine({ canvas, coarse = false }) {
       }
     })
     const ring = MD.makeNearRing(); group.add(ring)
+    const props = MD.makeSeasonProps(season, layout, locations); group.add(props.group)
+    const particles = MD.makeParticles(P.particles); group.add(particles.points)
     scene.add(group)
-    world = { group, buildings, hits, garden, riverFx: river, arrows, ring, locations }
+    world = { group, buildings, hits, garden, riverFx: river, arrows, ring, locations, props, particles }
+    if (lastCandles) garden?.setCandles(lastCandles)
 
     treesForCollision = layout.trees.filter(t => t.x > -80 && t.x < W + 80 && t.y > -80 && t.y < H + 80)
-    const base = createCollision({ locations, trees: treesForCollision, ponds: [], fountain: FOUNTAIN })
+    const base = createCollision({ locations, trees: [...treesForCollision, ...props.solids], ponds: [], fountain: FOUNTAIN })
     blocked = (x, y) => base(x, y) || distToPoly(x, y, RIVER) < RIVER_W / 2 + 10
     return { blocked }
   }
@@ -120,7 +140,13 @@ export function createEngine({ canvas, coarse = false }) {
       const hit = ray.intersectObjects(world.hits, false)[0]
       return hit ? hit.object.userData.locId : null
     },
-    setCandles(list) { world?.garden?.setCandles(list) },
+    setCandles(list) { lastCandles = list; world?.garden?.setCandles(list) },
+    get season() { return season },
+    setSeason(id) {
+      if (!PALETTES[id] || id === season) return
+      season = id; applyAtmosphere()
+      if (lastArgs) this.setWorld(lastArgs.locations, lastArgs.roadsRaw)
+    },
 
     // satu frame: gerakkan kamera, karakter, animasi, lalu gambar
     frame(dt, t, st) {
@@ -136,6 +162,7 @@ export function createEngine({ canvas, coarse = false }) {
       if (Math.abs(sc.right - half) > 0.5) { sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.updateProjectionMatrix() }
 
       world.riverFx.update(t)
+      world.props.update(t); world.particles.update(dt, t, cam.x, cam.z)
       world.garden?.update(t)
       world.arrows.forEach(a => { a.position.y = a.userData.baseY + Math.sin(t * 3.2) * 0.14; a.rotation.y = t * 1.5 })
 

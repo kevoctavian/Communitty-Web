@@ -1,7 +1,7 @@
 // src/world/World3D.jsx
 // Dunia 3D low-poly bergaya LanternWick. Antarmuka (props) sama dengan WorldMap 2D,
 // jadi WorldPage bisa memakai salah satunya.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../supabase'
 import { createPlayer, updatePlayer, nearestLocation, interactPoint, INTERACT_RANGE, PLAYER_SPEED } from './player'
 import { createPresence } from './presence'
@@ -10,6 +10,7 @@ import { layoutCandles, CANDLE_MAX } from './villageArt'
 import { characterLook } from './characters'
 import { HUBS, HUB_IDS } from './hubs'
 import { createEngine } from '../world3d/engine'
+import { seasonFor, seasonOverride, nextChange, fmtTanggal } from '../world3d/seasons'
 import { buildingInfo } from '../world3d/models'
 import { W as WW, H as WH } from '../world3d/layout'
 import './worldUi.css'
@@ -44,6 +45,20 @@ export default function World3D({ onLocationSelect, komselRows, session, active 
   const [fetchedRows, setFetchedRows] = useState(null)
   const rows = komselRows ?? fetchedRows
   const [engineReady, setEngineReady] = useState(false)
+
+  // Musim mengikuti tanggal (WIB). Dicek ulang tiap menit; ?season=... untuk pratinjau.
+  const [season, setSeason] = useState(() => seasonOverride() || seasonFor(new Date()))
+  const seasonRef = useRef(season)
+  useEffect(() => {
+    const t = setInterval(() => { const s = seasonOverride() || seasonFor(new Date()); setSeason(prev => (prev.id === s.id ? prev : s)) }, 60000)
+    return () => clearInterval(t)
+  }, [])
+  useEffect(() => { seasonRef.current = season; engRef.current?.setSeason(season.id) }, [season, engineReady])
+  const seasonHint = useMemo(() => {
+    if (seasonOverride()) return 'Pratinjau musim (?season=)'
+    const n = nextChange(new Date())
+    return n ? `Berganti ke ${n.to.nama} pada ${fmtTanggal(n.wib)} (WIB)` : season.nama
+  }, [season])
 
   useEffect(() => { selectRef.current = onLocationSelect })
 
@@ -107,7 +122,7 @@ export default function World3D({ onLocationSelect, komselRows, session, active 
     if (!canvas || !host) return
     const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false
     let eng
-    try { eng = createEngine({ canvas, coarse }) } catch (e) { console.warn('WebGL gagal, pindah ke peta 2D:', e); onFail?.(); return }
+    try { eng = createEngine({ canvas, coarse, season: seasonRef.current.id }) } catch (e) { console.warn('WebGL gagal, pindah ke peta 2D:', e); onFail?.(); return }
     engRef.current = eng
     const first = resolveLocations(null)
     worldRef.current = { locations: first, ...eng.setWorld(first, buildRoads(first)) }
@@ -249,18 +264,21 @@ export default function World3D({ onLocationSelect, komselRows, session, active 
         })
         // kartu nama (aku + anggota lain). Teks diisi lewat textContent (aman dari XSS).
         const tags = tagEls.current, box = labelsRef.current, seen = new Set()
-        const tag = (key, name, x, y) => {
+        const tag = (key, name, komsel, x, y) => {
           if (!name) return
           seen.add(key)
           let e = tags.get(key)
-          if (!e) { e = el('div', 'w3-tag'); box?.appendChild(e); tags.set(key, e) }
-          if (e.textContent !== name) e.textContent = name
+          if (!e) { e = el('div', 'w3-tag'); e.append(el('span', 'w3-tag-name'), el('span', 'w3-tag-komsel')); box?.appendChild(e); tags.set(key, e) }
+          const n = e.firstChild, k = e.lastChild
+          if (n.textContent !== name) n.textContent = name
+          const kt = komsel || ''
+          if (k.textContent !== kt) { k.textContent = kt; k.style.display = kt ? '' : 'none' }
           const p = eng.project(x, y, 1.9)
           e.style.display = p.visible ? '' : 'none'
           e.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`
         }
-        tag('me', player.name, player.x, player.y)
-        net?.remotes.forEach((r, id) => tag(id, r.name, r.x, r.y))
+        tag('me', player.name, player.komsel, player.x, player.y)
+        net?.remotes.forEach((r, id) => tag(id, r.name, r.komsel, r.x, r.y))
         tags.forEach((e, k) => { if (!seen.has(k)) { e.remove(); tags.delete(k) } })
 
         if (++frameNo % 3 === 0) drawMinimap(miniRef.current, eng, w, player, net)
@@ -309,6 +327,7 @@ export default function World3D({ onLocationSelect, komselRows, session, active 
         <div className="wd-status">
           <span className={`wd-led is-${netStatus}`} />
           <span>{netStatus === 'offline' ? 'Multiplayer tidak aktif' : `${online} anggota lain online`}</span>
+          <span className="wd-season" title={seasonHint}>{season.icon} {season.nama}</span>
           {netStatus !== 'offline' && (
             <label className="wd-status-opt">
               <input type="checkbox" checked={visible} onChange={e => { setVisible(e.target.checked); e.target.blur() }} /> Tampilkan saya
