@@ -1,258 +1,198 @@
-// src/pages/PrayerWall.jsx
-import { useState, useEffect } from 'react'
+// src/pages/PrayerWall.jsx — tampilan baru: ritme doa harian, kategori, dan kartu pokok doa berwarna.
+// Logika data (prayer_requests, prayer_supports) tidak berubah; kolom `kategori` bersifat opsional.
+import { useState, useEffect, useRef } from 'react'
 import { supabase } from '../supabase'
-import { Avatar, Button, Card, EmptyState, Field, Textarea } from '../components/ui'
+import PeriodIcon from './faith/PeriodIcon'
+import { CATEGORIES, catOf, PERIODS, currentPeriod, wibKey, parseTs, initial } from './faith/faith'
+import './faith/faith.css'
 
-export default function PrayerWall({ session, namaUser }) {
+const ritmeKey = uid => `komsel:ritme:${uid}:${wibKey()}`
+const loadRitme = uid => { try { const v = JSON.parse(localStorage.getItem(ritmeKey(uid)) || '[]'); return Array.isArray(v) ? v.filter(x => PERIODS.some(p => p.id === x)) : [] } catch { return [] } }
+
+function formatWaktu(timestamp) {
+  const d = parseTs(timestamp)
+  if (Number.isNaN(d.getTime())) return ''
+  const w = new Date(d.getTime() + 7 * 3600e3)
+  const bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][w.getUTCMonth()]
+  return `${w.getUTCDate()} ${bulan}, ${String(w.getUTCHours()).padStart(2, '0')}.${String(w.getUTCMinutes()).padStart(2, '0')}`
+}
+
+export default function PrayerWall({ session, namaUser, streak = 0, onNavigate }) {
+  const uid = session.user.id
   const [doaList, setDoaList] = useState([])
   const [isiDoa, setIsiDoa] = useState('')
+  const [kategori, setKategori] = useState('lainnya')
+  const [filter, setFilter] = useState('semua')
   const [isAnonymous, setIsAnonymous] = useState(false)
   const [loading, setLoading] = useState(false)
   const [sudahDoa, setSudahDoa] = useState({})
-  const [focused, setFocused] = useState(false)
-
-  useEffect(() => { loadDoa() }, [])
+  const [ritme, setRitme] = useState(() => loadRitme(uid))
+  const [error, setError] = useState('')
+  const composeRef = useRef(null), listRef = useRef(null)
 
   const loadDoa = async () => {
-    const { data } = await supabase
-      .from('prayer_requests').select('*')
-      .eq('status', 'active')
-      .order('created_at', { ascending: false })
+    const { data } = await supabase.from('prayer_requests').select('*').eq('status', 'active').order('created_at', { ascending: false })
     if (data) {
       setDoaList(data)
-      const { data: supports } = await supabase
-        .from('prayer_supports').select('prayer_id')
-        .eq('user_id', session.user.id)
-      const map = {}
-      supports?.forEach(s => { map[s.prayer_id] = true })
-      setSudahDoa(map)
+      const { data: supports } = await supabase.from('prayer_supports').select('prayer_id').eq('user_id', uid)
+      const map = {}; supports?.forEach(s => { map[s.prayer_id] = true }); setSudahDoa(map)
     }
   }
+  useEffect(() => {
+    let dead = false
+    ;(async () => {
+      const { data } = await supabase.from('prayer_requests').select('*').eq('status', 'active').order('created_at', { ascending: false })
+      if (dead || !data) return
+      setDoaList(data)
+      const { data: supports } = await supabase.from('prayer_supports').select('prayer_id').eq('user_id', uid)
+      if (dead) return
+      const map = {}; supports?.forEach(s => { map[s.prayer_id] = true }); setSudahDoa(map)
+    })()
+    return () => { dead = true }
+  }, [uid])
 
   const handlePostDoa = async () => {
     if (!isiDoa.trim()) return
-    setLoading(true)
-    await supabase.from('prayer_requests').insert({
-      user_id: session.user.id,
-      nama_user: isAnonymous ? 'Anonim' : namaUser,
-      isi_doa: isiDoa,
-      is_anonymous: isAnonymous
-    })
-    setIsiDoa('')
+    setLoading(true); setError('')
+    const row = { user_id: uid, nama_user: isAnonymous ? 'Anonim' : namaUser, isi_doa: isiDoa, is_anonymous: isAnonymous }
+    let { error: err } = await supabase.from('prayer_requests').insert({ ...row, kategori })
+    if (err) ({ error: err } = await supabase.from('prayer_requests').insert(row))   // kolom kategori belum ada → simpan tanpa kategori
     setLoading(false)
-    loadDoa()
+    if (err) { setError('Pokok doa belum terkirim. Coba lagi ya.'); return }
+    setIsiDoa(''); setKategori('lainnya'); loadDoa()
   }
 
   const handleDoakan = async (doaId, sudah) => {
+    const cur = doaList.find(d => d.id === doaId); if (!cur) return
     if (sudah) {
-      await supabase.from('prayer_supports').delete()
-        .eq('prayer_id', doaId).eq('user_id', session.user.id)
-      await supabase.from('prayer_requests')
-        .update({ pray_count: doaList.find(d => d.id === doaId).pray_count - 1 })
-        .eq('id', doaId)
+      await supabase.from('prayer_supports').delete().eq('prayer_id', doaId).eq('user_id', uid)
+      await supabase.from('prayer_requests').update({ pray_count: cur.pray_count - 1 }).eq('id', doaId)
     } else {
-      await supabase.from('prayer_supports').insert({ prayer_id: doaId, user_id: session.user.id })
-      await supabase.from('prayer_requests')
-        .update({ pray_count: doaList.find(d => d.id === doaId).pray_count + 1 })
-        .eq('id', doaId)
+      await supabase.from('prayer_supports').insert({ prayer_id: doaId, user_id: uid })
+      await supabase.from('prayer_requests').update({ pray_count: cur.pray_count + 1 }).eq('id', doaId)
     }
     loadDoa()
   }
 
-  const formatWaktu = (timestamp) => {
-    const utc = timestamp.endsWith('Z') ? timestamp : timestamp + 'Z'
-    const date = new Date(utc)
-    const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000)
-    const hari = wib.getUTCDate()
-    const bulan = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'][wib.getUTCMonth()]
-    const jam = String(wib.getUTCHours()).padStart(2,'0')
-    const menit = String(wib.getUTCMinutes()).padStart(2,'0')
-    return `${hari} ${bulan}, ${jam}.${menit}`
+  const toggleRitme = (id) => {
+    const next = ritme.includes(id) ? ritme.filter(x => x !== id) : [...ritme, id]
+    setRitme(next)
+    try { localStorage.setItem(ritmeKey(uid), JSON.stringify(next)) } catch { /* abaikan */ }
   }
 
+  const compose = (kat) => { if (kat) setKategori(kat); composeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => composeRef.current?.querySelector('textarea')?.focus(), 350) }
+  const toList = () => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
+  const now = currentPeriod()
+  const done = ritme.length, total = PERIODS.length
+  const circ = 2 * Math.PI * 30
+  const shown = filter === 'semua' ? doaList : doaList.filter(d => (d.kategori || 'lainnya') === filter)
+  const mine = doaList.filter(d => d.user_id === uid).length
+
   return (
-    <div className="page-enter" style={{ maxWidth: 680, margin: '0 auto', padding: '32px 20px' }}>
+    <div className="fp fp-prayer">
+      <div className="fp-blobs" aria-hidden="true" />
+      <div className="fp-wrap">
+        <header className="fp-titlebar">
+          <div>
+            <h1 className="fp-h1">Doa</h1>
+            <p className="fp-lead">Bawa semuanya kepada Tuhan. Komunitas menyertaimu.</p>
+          </div>
+          <div className="fp-chips">{streak > 0 && <span className="fp-chip fp-chip--hot">🔥 {streak} hari</span>}</div>
+        </header>
 
-      {/* Header */}
-      <div className="anim-fadeup" style={{ marginBottom: 32 }}>
-        <div style={{
-          fontSize: 10, fontWeight: 700, letterSpacing: '0.14em',
-          textTransform: 'uppercase', color: 'var(--c-violet)',
-          display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10
-        }}>
-          <span style={{ display: 'inline-block', width: 20, height: 1, background: 'var(--c-violet)' }}/>
-          KOMUNITAS SEL
-        </div>
-        <h2 style={{
-          fontFamily: 'var(--f-editorial)',
-          fontSize: 'clamp(28px, 4vw, 40px)',
-          fontWeight: 700, color: 'var(--c-text)', marginBottom: 8
-        }}>
-          Tembok <em style={{ fontStyle: 'italic', color: '#c9a8d6' }}>Doa</em>
-        </h2>
-        <p style={{ fontSize: 14, color: 'var(--c-text2)', lineHeight: 1.7 }}>
-          Bagikan pokok doamu. Komunitas akan mendoakanmu.
-        </p>
-      </div>
+        <div className="fp-grid">
+          <main className="fp-main">
+            <div className="fp-quick" role="group" aria-label="Aksi cepat">
+              <button type="button" className="fp-qbtn" onClick={() => compose()}><span className="fp-qico" style={{ '--bg': '#FFE0EA' }} aria-hidden="true">🕯</span>Bagikan pokok doa</button>
+              <button type="button" className="fp-qbtn" onClick={() => compose('syukur')}><span className="fp-qico" style={{ '--bg': '#FFF0BF' }} aria-hidden="true">🌻</span>Ucapkan syukur</button>
+              <button type="button" className="fp-qbtn" onClick={toList}><span className="fp-qico" style={{ '--bg': '#DDF3FF' }} aria-hidden="true">🕊</span>Doakan sesama</button>
+            </div>
 
-      {/* Post box */}
-      <Card as="section" className="anim-fadeup delay-60" style={{
-        background: 'var(--c-surface)',
-        border: `1px solid ${focused ? 'rgba(196,164,216,0.3)' : 'var(--c-border)'}`,
-        borderRadius: 20, padding: 24, marginBottom: 28,
-        transition: 'border-color 0.3s ease, box-shadow 0.3s ease',
-        boxShadow: focused ? '0 0 0 3px rgba(196,164,216,0.08)' : 'none'
-      }}>
-        <Field label="Pokok doa" id="prayer-request-field" hint="Hanya bagikan hal yang nyaman kamu ceritakan kepada komunitas.">
-        <Textarea
-          id="prayer-request-field"
-          style={{
-            width: '100%', background: 'transparent',
-            border: 'none', outline: 'none',
-            color: 'var(--c-text)', fontFamily: 'var(--f-body)',
-            fontSize: 14, lineHeight: 1.7,
-            resize: 'vertical', minHeight: 80,
-            boxSizing: 'border-box', marginBottom: 16
-          }}
-          placeholder="Apa yang sedang ada di hatimu? Komunitas siap mendoakanmu... 🙏"
-          value={isiDoa}
-          onChange={e => setIsiDoa(e.target.value)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-        />
-        </Field>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-          <label style={{
-            display: 'flex', alignItems: 'center', gap: 8,
-            color: 'var(--c-text2)', fontSize: 13, cursor: 'pointer',
-            userSelect: 'none'
-          }}>
-            <input
-              type="checkbox"
-              checked={isAnonymous}
-              onChange={e => setIsAnonymous(e.target.checked)}
-              style={{ accentColor: '#C7A2D5', width: 20, height: 20 }}
-            />
-            {/* visual state is carried by the native, keyboard-operable checkbox */}
-            {/*
-              style={{
-                width: 18, height: 18, borderRadius: 5,
-                border: `1.5px solid ${isAnonymous ? 'rgba(196,164,216,0.6)' : 'rgba(196,164,216,0.25)'}`,
-                background: isAnonymous ? 'rgba(101,80,128,0.4)' : 'transparent',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                transition: 'all 0.2s ease', cursor: 'pointer', flexShrink: 0
-              }}
-            >
-              {isAnonymous && <span style={{ fontSize: 10, color: '#c9a8d6' }}>✓</span>}
-            </div> */}
-            Kirim sebagai anonim
-          </label>
-          <Button
-            variant="primary"
-            onClick={handlePostDoa}
-            disabled={loading || !isiDoa.trim()}
-            loading={loading}
-            className="hover-lift"
-            style={{
-              padding: '10px 20px',
-              background: isiDoa.trim()
-                ? 'linear-gradient(135deg, #3d1f5c, #572039)'
-                : 'rgba(42,30,53,0.5)',
-              border: '1px solid rgba(196,164,216,0.15)',
-              borderRadius: 12, color: 'var(--c-text)',
-              fontFamily: 'var(--f-body)', fontSize: 13,
-              fontWeight: 700, cursor: loading || !isiDoa.trim() ? 'not-allowed' : 'pointer',
-              transition: 'all 0.25s ease', opacity: !isiDoa.trim() ? 0.5 : 1
-            }}
-          >
-            {loading ? '...' : 'Bagikan ✦'}
-          </Button>
-        </div>
-      </Card>
-
-      {/* Prayer list */}
-      {doaList.length === 0 ? (
-        <EmptyState title="Belum ada pokok doa" description="Jadilah yang pertama berbagi." icon="✦" />
-        /*
-        <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--c-text2)' }}>
-          <div style={{ fontSize: 40, marginBottom: 16, opacity: 0.4 }}>✧</div>
-          <div style={{ fontSize: 15, marginBottom: 6 }}>Belum ada pokok doa</div>
-          <div style={{ fontSize: 13, opacity: 0.6 }}>Jadilah yang pertama berbagi</div>
-        </div> */
-      ) : (
-        <div className="stagger-children" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {doaList.map(doa => (
-            <Card as="article" key={doa.id} className="hover-glow" style={{
-              background: 'var(--c-surface)',
-              border: '1px solid var(--c-border)',
-              borderRadius: 16, padding: '18px 20px',
-              transition: 'all 0.25s ease'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Avatar name={doa.is_anonymous ? 'Anonim' : (doa.nama_user || 'Anggota')} alt={doa.is_anonymous ? 'Anggota anonim' : `Avatar ${doa.nama_user || 'anggota'}`} size="sm" />
-                  {/*
-                  <div style={{
-                    width: 32, height: 32, borderRadius: '50%',
-                    background: 'linear-gradient(135deg, #3d1f5c, #572039)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 13, fontWeight: 700, color: 'white', flexShrink: 0
-                  }}>
-                    {doa.is_anonymous ? '?' : (doa.nama_user?.[0] || '?')}
-                  </div> */}
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-text)' }}>
-                      {doa.is_anonymous ? 'Anonim' : doa.nama_user}
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--c-text2)', opacity: 0.6 }}>
-                      {formatWaktu(doa.created_at)}
-                    </div>
-                  </div>
-                </div>
+            <section className="fp-card fp-compose" ref={composeRef} aria-labelledby="compose-h">
+              <h2 id="compose-h" className="fp-h2">Pokok doa baru</h2>
+              <textarea aria-label="Pokok doa" placeholder="Apa yang sedang ada di hatimu? Komunitas siap mendoakanmu… 🙏" value={isiDoa} onChange={e => setIsiDoa(e.target.value)} maxLength={1000} />
+              <div className="fp-cats" role="group" aria-label="Kategori pokok doa">
+                {CATEGORIES.map(c => (
+                  <button key={c.value} type="button" className="fp-cat" style={{ '--bg': c.color }} aria-pressed={kategori === c.value} onClick={() => setKategori(c.value)}><span aria-hidden="true">{c.icon}</span>{c.label}</button>
+                ))}
               </div>
+              <p className="fp-count" style={{ textAlign: 'left', margin: 0 }}>Hanya bagikan hal yang nyaman kamu ceritakan kepada komunitas.</p>
+              {error && <div role="alert" className="fp-card fp-card--tint" style={{ background: '#FFE1DC', color: '#8A1C10', padding: 12 }}>{error}</div>}
+              <div className="fp-compose-foot">
+                <label className="fp-check"><input type="checkbox" checked={isAnonymous} onChange={e => setIsAnonymous(e.target.checked)} />Kirim sebagai anonim</label>
+                <button type="button" className="fp-btn fp-btn--dark" onClick={handlePostDoa} disabled={loading || !isiDoa.trim()} style={{ opacity: !isiDoa.trim() ? 0.5 : 1 }}>{loading ? 'Mengirim…' : 'Bagikan ✦'}</button>
+              </div>
+            </section>
 
-              <p style={{
-                fontSize: 14, lineHeight: 1.7,
-                color: 'rgba(244,238,247,0.85)',
-                marginBottom: 14
-              }}>
-                {doa.isi_doa}
-              </p>
+            <section ref={listRef} aria-labelledby="list-h">
+              <h2 id="list-h" className="fp-h2">Pokok doa komunitas</h2>
+              <div className="fp-cats" style={{ marginBottom: 14 }} role="group" aria-label="Saring kategori">
+                <button type="button" className="fp-cat" style={{ '--bg': '#fff' }} aria-pressed={filter === 'semua'} onClick={() => setFilter('semua')}>Semua</button>
+                {CATEGORIES.map(c => <button key={c.value} type="button" className="fp-cat" style={{ '--bg': c.color }} aria-pressed={filter === c.value} onClick={() => setFilter(c.value)}><span aria-hidden="true">{c.icon}</span>{c.label}</button>)}
+              </div>
+              {shown.length === 0 ? (
+                <div className="fp-card fp-empty"><div className="big" aria-hidden="true">🕯</div><b>{doaList.length === 0 ? 'Belum ada pokok doa' : 'Belum ada pokok doa di kategori ini'}</b><p>Jadilah yang pertama berbagi.</p></div>
+              ) : (
+                <div className="fp-doa-list">
+                  {shown.map(doa => {
+                    const c = catOf(doa.kategori), sudah = Boolean(sudahDoa[doa.id])
+                    const nama = doa.is_anonymous ? 'Anonim' : (doa.nama_user || 'Anggota')
+                    return (
+                      <article key={doa.id} className="fp-doa" style={{ '--bg': c.color + '99' }}>
+                        <div className="fp-doa-top">
+                          <div className="fp-doa-av" aria-hidden="true">{doa.is_anonymous ? '?' : initial(nama)}</div>
+                          <div><b>{nama}</b><small>{formatWaktu(doa.created_at)}</small></div>
+                          <span className="fp-doa-cat"><span aria-hidden="true">{c.icon}</span> {c.label}</span>
+                        </div>
+                        <p>{doa.isi_doa}</p>
+                        <button type="button" className="fp-amin" aria-pressed={sudah} onClick={() => handleDoakan(doa.id, sudah)}>
+                          <span aria-hidden="true">🙏</span>{sudah ? 'Sudah mendoakan' : 'Doakan'}<span className="n">{doa.pray_count || 0}</span>
+                        </button>
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          </main>
 
-              <Button
-                variant="secondary"
-                onClick={() => handleDoakan(doa.id, sudahDoa[doa.id])}
-                aria-pressed={Boolean(sudahDoa[doa.id])}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  padding: '6px 14px',
-                  background: sudahDoa[doa.id]
-                    ? 'rgba(87,32,57,0.25)'
-                    : 'rgba(42,30,53,0.5)',
-                  border: `1px solid ${sudahDoa[doa.id]
-                    ? 'rgba(196,164,216,0.35)'
-                    : 'rgba(196,164,216,0.1)'}`,
-                  borderRadius: 99, cursor: 'pointer',
-                  fontSize: 12, fontWeight: 600,
-                  color: sudahDoa[doa.id] ? '#c9a8d6' : 'var(--c-text2)',
-                  transition: 'all 0.2s ease',
-                  fontFamily: 'var(--f-body)'
-                }}
-              >
-                <span>{sudahDoa[doa.id] ? '✦' : '○'}</span>
-                <span>{sudahDoa[doa.id] ? 'Sudah mendoakan' : 'Doakan'}</span>
-                <span style={{
-                  padding: '1px 7px',
-                  background: 'rgba(196,164,216,0.1)',
-                  borderRadius: 99, fontSize: 11
-                }}>
-                  {doa.pray_count}
-                </span>
-              </Button>
-            </Card>
-          ))}
+          <aside className="fp-side" aria-label="Ritme dan statistik">
+            <section className="fp-card" aria-labelledby="ritme-h">
+              <h2 id="ritme-h" className="fp-h2">Ritme doa hari ini</h2>
+              <div className="fp-ringwrap">
+                <svg className="fp-ring" viewBox="0 0 72 72" aria-hidden="true">
+                  <circle cx="36" cy="36" r="30" fill="none" stroke="#F1E6DC" strokeWidth="8" />
+                  <circle cx="36" cy="36" r="30" fill="none" stroke="#FF9A3D" strokeWidth="8" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - done / total)} style={{ transition: 'stroke-dashoffset .6s' }} />
+                </svg>
+                <div className="fp-ringtxt"><b>{done}/{total}</b>waktu doa hari ini</div>
+              </div>
+              <div className="fp-ritme">
+                {PERIODS.map(p => {
+                  const on = ritme.includes(p.id)
+                  return (
+                    <button key={p.id} type="button" className={`fp-rrow${p.id === now.id ? ' is-now' : ''}`} aria-pressed={on} onClick={() => toggleRitme(p.id)}>
+                      <PeriodIcon id={p.id} />
+                      <span><b>{p.label}{p.id === now.id && <span className="fp-rnow">Sekarang</span>}</b><small>{p.jam} · {p.hint}</small></span>
+                      <span className="fp-tick" aria-hidden="true">✓</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </section>
+
+            <section className="fp-stats3" aria-label="Statistik doa">
+              <div className="fp-stat"><b>{doaList.length}</b><span>pokok doa aktif</span></div>
+              <div className="fp-stat"><b>{Object.keys(sudahDoa).length}</b><span>kamu doakan</span></div>
+              <div className="fp-stat"><b>{mine}</b><span>doamu</span></div>
+            </section>
+
+            <button type="button" className="fp-btn" onClick={() => onNavigate?.('dashboard')} style={{ justifyContent: 'space-between', minHeight: 56, borderRadius: 24 }}>
+              <span>📖 Belum check-in? Dapatkan firman hari ini</span><span aria-hidden="true">›</span>
+            </button>
+          </aside>
         </div>
-      )}
+      </div>
     </div>
   )
 }

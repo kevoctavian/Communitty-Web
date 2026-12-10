@@ -255,13 +255,12 @@ return (
           streak={streak}
           onStreakUpdate={(s) => { setStreak(s); showToast(`🔥 Streak ${s} hari!`, 'streak'); quests.complete('checkin') }}
           onMoodChange={setMascotMode}
+          onNavigate={navigate}
         />
       )}
       {halaman === 'prayer' && (
         <PageWrapper pageKey="prayer">
-          <div style={{maxWidth:680,margin:'0 auto',padding:'32px 20px'}}>
-            <PrayerWall session={session} namaUser={namaUser} />
-          </div>
+          <PrayerWall session={session} namaUser={namaUser} streak={streak} onNavigate={navigate} />
         </PageWrapper>
       )}
       {halaman === 'riwayat' && (

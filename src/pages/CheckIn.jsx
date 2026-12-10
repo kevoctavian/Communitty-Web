@@ -1,415 +1,238 @@
-// src/pages/CheckIn.jsx
-import { useState, useEffect, useRef } from 'react'
+// src/pages/CheckIn.jsx — tampilan baru (pastel, roda perasaan, firman & renungan). Logika check-in tidak berubah.
+import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '../supabase'
-import AnimeCharacter from '../components/AnimeCharacter'
-import { Button, Field, Textarea } from '../components/ui'
+import MoodFace from './faith/MoodFace'
+import MoodWheel from './faith/MoodWheel'
+import { MOOD_BY, MOOD_MODE, REKOMENDASI, SAAT_TEDUH, weekStats, initial } from './faith/faith'
+import './faith/faith.css'
 
-const MOODS = [
-  { value: 'bersyukur', label: 'Bersyukur', icon: '☀', color: '#d4c88a', bg: 'rgba(212,200,138,0.1)', desc: 'Penuh syukur' },
-  { value: 'semangat',  label: 'Semangat',  icon: '🔥', color: '#d4a070', bg: 'rgba(212,160,112,0.1)', desc: 'Siap bergerak' },
-  { value: 'sedih',     label: 'Sedih',     icon: '☁',  color: '#90a8c8', bg: 'rgba(144,168,200,0.1)', desc: 'Hati berat' },
-  { value: 'cemas',     label: 'Cemas',     icon: '◎',  color: '#c4a0d4', bg: 'rgba(196,160,212,0.1)', desc: 'Banyak pikiran' },
-  { value: 'lelah',     label: 'Lelah',     icon: '🌙', color: '#a090c0', bg: 'rgba(160,144,192,0.1)', desc: 'Butuh istirahat' },
-  { value: 'butuh_doa', label: 'Butuh Doa', icon: '🙏', color: '#b6d8b1', bg: 'rgba(182,216,177,0.1)', desc: 'Mencari Tuhan' },
-]
+const REC_COLORS = ['#FFF0BF', '#D2F5F2', '#E7DEFF']
+const WIB = { timeZone: 'Asia/Jakarta' }
 
-const MOOD_MODE = {
-  bersyukur: 'joy', semangat: 'joy',
-  sedih: 'comfort', cemas: 'comfort', lelah: 'comfort', butuh_doa: 'comfort'
-}
-
-export default function CheckIn({ session, namaUser, streak, onStreakUpdate, onMoodChange }) {
-  const [step, setStep]               = useState('checkin')
+export default function CheckIn({ session, namaUser, streak, onStreakUpdate, onMoodChange, onNavigate }) {
+  const [step, setStep] = useState('checkin')            // checkin | loading | result
   const [selectedMood, setSelectedMood] = useState(null)
-  const [catatan, setCatatan]         = useState('')
-  const [result, setResult]           = useState(null)
-  const [loading, setLoading]         = useState(false)
+  const [catatan, setCatatan] = useState('')
+  const [result, setResult] = useState(null)
   const [sudahCheckin, setSudahCheckin] = useState(false)
-  const [mascotMode, setMascotMode]   = useState('welcome')
-  const [mousePos, setMousePos]       = useState({ x: 0, y: 0 })
-  const [charCount, setCharCount]     = useState(0)
-  const [visible, setVisible]         = useState(false)
+  const [error, setError] = useState('')
+  const [amen, setAmen] = useState(false)
+  const [openTeduh, setOpenTeduh] = useState(null)
+  const [riwayat, setRiwayat] = useState([])
+
+  const loadWeek = useCallback(async () => {
+    const since = new Date(Date.now() - 16 * 864e5).toISOString()
+    const { data } = await supabase.from('checkins').select('mood, created_at')
+      .eq('user_id', session.user.id).gte('created_at', since).order('created_at', { ascending: true })
+    if (data) setRiwayat(data)
+  }, [session.user.id])
 
   useEffect(() => {
-    const t = setTimeout(() => setVisible(true), 80)
-    checkTodayCheckin()
-    const onMouseMove = (e) => setMousePos({ x: e.clientX, y: e.clientY })
-    window.addEventListener('mousemove', onMouseMove)
-    return () => { clearTimeout(t); window.removeEventListener('mousemove', onMouseMove) }
-  }, [])
+    let dead = false
+    ;(async () => {
+      const today = new Date().toLocaleDateString('en-CA', WIB)
+      const { data } = await supabase.from('checkins').select('*').eq('user_id', session.user.id)
+        .gte('created_at', new Date(today + 'T00:00:00+07:00').toISOString())
+        .lte('created_at', new Date(today + 'T23:59:59+07:00').toISOString()).maybeSingle()
+      if (!dead && data) { setSudahCheckin(true); setResult(data); setStep('result') }
+      if (!dead) await loadWeek()
+    })()
+    return () => { dead = true }
+  }, [session.user.id, loadWeek])
 
-  const checkTodayCheckin = async () => {
-    const today      = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
-    const todayStart = new Date(today + 'T00:00:00+07:00').toISOString()
-    const todayEnd   = new Date(today + 'T23:59:59+07:00').toISOString()
-    const { data }   = await supabase.from('checkins').select('*')
-      .eq('user_id', session.user.id)
-      .gte('created_at', todayStart).lte('created_at', todayEnd)
-      .maybeSingle()
-    if (data) { setSudahCheckin(true); setResult(data); setStep('result'); setMascotMode(MOOD_MODE[data.mood] || 'welcome') }
-  }
-
-  const handleSelectMood = (value) => {
-    setSelectedMood(value)
-    const mode = MOOD_MODE[value] || 'welcome'
-    setMascotMode(mode)
-    onMoodChange?.(mode)
-  }
+  const pickMood = (value) => { setSelectedMood(value); onMoodChange?.(MOOD_MODE[value] || 'welcome') }
 
   const handleCheckin = async () => {
     if (!selectedMood) return
-    setStep('loading'); setMascotMode('thinking')
+    setStep('loading'); setError('')
     try {
-      // Panggil Edge Function (kunci Gemini aman di server, tidak ada di browser)
-      const { data: parsed, error: fnError } = await supabase.functions.invoke('gemini-checkin', {
-        body: { mood: selectedMood, catatan },
-      })
+      // Edge Function: kunci Gemini aman di server
+      const { data: parsed, error: fnError } = await supabase.functions.invoke('gemini-checkin', { body: { mood: selectedMood, catatan } })
       if (fnError || !parsed?.ayat) {
         let pesan = fnError?.message || 'Renungan gagal dibuat'
         try { const j = await fnError?.context?.json?.(); if (j?.error) pesan = j.error } catch { /* abaikan */ }
         throw new Error(pesan)
       }
-      const today   = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
-      await supabase.from('checkins').insert({ user_id:session.user.id, mood:selectedMood, catatan, ayat:parsed.ayat, renungan:parsed.renungan, pertanyaan:parsed.pertanyaan })
-      const { data: profile } = await supabase.from('profiles').select('last_checkin,streak_count,grace_used,longest_streak').eq('id',session.user.id).maybeSingle()
-      const kemarin    = new Date(); kemarin.setDate(kemarin.getDate()-1)
-      const kemarinStr = kemarin.toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})
-      const dua        = new Date(); dua.setDate(dua.getDate()-2)
-      const duaStr     = dua.toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'})
-      let streakBaru   = 1, graceUsed = false
-      if (profile?.last_checkin === kemarinStr) { streakBaru = (profile.streak_count||0)+1 }
-      else if (profile?.last_checkin === duaStr && !profile?.grace_used) { streakBaru=(profile.streak_count||0)+1; graceUsed=true }
-      const longest = Math.max(streakBaru, profile?.longest_streak||0)
-      await supabase.from('profiles').update({ last_checkin:today, streak_count:streakBaru, grace_used:graceUsed, longest_streak:longest }).eq('id',session.user.id)
+      const today = new Date().toLocaleDateString('en-CA', WIB)
+      await supabase.from('checkins').insert({ user_id: session.user.id, mood: selectedMood, catatan, ayat: parsed.ayat, renungan: parsed.renungan, pertanyaan: parsed.pertanyaan })
+      const { data: profile } = await supabase.from('profiles').select('last_checkin,streak_count,grace_used,longest_streak').eq('id', session.user.id).maybeSingle()
+      const kemarin = new Date(); kemarin.setDate(kemarin.getDate() - 1)
+      const kemarinStr = kemarin.toLocaleDateString('en-CA', WIB)
+      const dua = new Date(); dua.setDate(dua.getDate() - 2)
+      const duaStr = dua.toLocaleDateString('en-CA', WIB)
+      let streakBaru = 1, graceUsed = false
+      if (profile?.last_checkin === kemarinStr) { streakBaru = (profile.streak_count || 0) + 1 }
+      else if (profile?.last_checkin === duaStr && !profile?.grace_used) { streakBaru = (profile.streak_count || 0) + 1; graceUsed = true }
+      const longest = Math.max(streakBaru, profile?.longest_streak || 0)
+      await supabase.from('profiles').update({ last_checkin: today, streak_count: streakBaru, grace_used: graceUsed, longest_streak: longest }).eq('id', session.user.id)
       onStreakUpdate?.(streakBaru)
-      setResult({ ...parsed, mood:selectedMood })
-      setMascotMode(MOOD_MODE[selectedMood] || 'welcome')
+      setResult({ ...parsed, mood: selectedMood })
       setStep('result')
-    } catch(err) {
-      console.error(err); setStep('checkin'); setMascotMode('welcome')
-      alert('Terjadi kesalahan: ' + err.message)
+      loadWeek()
+    } catch (err) {
+      console.error(err); setStep('checkin')
+      setError('Terjadi kesalahan: ' + err.message)
     }
   }
 
-  const moodData = MOODS.find(m => m.value === (result?.mood || selectedMood))
-  const today = new Date().toLocaleDateString('id-ID', { weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone:'Asia/Jakarta' })
+  const mood = MOOD_BY[result?.mood || selectedMood]
+  const week = weekStats(riwayat)
+  const diff = week.count - week.prevCount
+  const todayLabel = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', ...WIB })
+  const recs = REKOMENDASI[result?.mood] || []
 
   return (
-    <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:0, minHeight:'calc(100vh - 58px)', position:'relative' }}>
-      <style>{`
-        @keyframes verseIn {
-          from { opacity:0; transform:translateY(20px) scale(0.98); }
-          to   { opacity:1; transform:translateY(0)    scale(1); }
-        }
-        @keyframes moodPop {
-          0%   { transform:scale(1); }
-          40%  { transform:scale(1.1) translateY(-4px); }
-          70%  { transform:scale(0.97); }
-          100% { transform:scale(1.03) translateY(-3px); }
-        }
-        .mood-selected { animation: moodPop 0.4s cubic-bezier(0.34,1.56,0.64,1) forwards; }
-        .mood-card-hover:hover { transform: translateY(-4px) !important; }
-        @keyframes ctaSweep {
-          0%   { background-position: -200% center; }
-          100% { background-position:  200% center; }
-        }
-        @keyframes dotPulse {
-          0%,100% { transform:scale(1); opacity:0.8; }
-          50%     { transform:scale(1.5); opacity:1; }
-        }
-        @media (max-width:900px) {
-          .checkin-grid { grid-template-columns:1fr !important; }
-          .hero-side { padding: 24px 20px 0 !important; min-height: auto !important; }
-          .interaction-side { padding: 20px !important; }
-        }
-      `}</style>
-
-      {/* ── LEFT HERO ── */}
-      <div className="hero-side" style={{
-        padding:'60px 48px 60px 60px', display:'flex', flexDirection:'column',
-        justifyContent:'center', position:'relative', minHeight:'calc(100vh - 58px)'
-      }}>
-        {/* Label */}
-        <div style={{
-          fontSize:9, fontWeight:700, letterSpacing:'0.18em',
-          textTransform:'uppercase', color:'var(--c-violet)',
-          display:'flex', alignItems:'center', gap:10, marginBottom:20,
-          opacity: visible ? 1 : 0,
-          transform: visible ? 'none' : 'translateY(8px)',
-          transition:'all 0.5s ease'
-        }}>
-          <span style={{ width:28, height:1, background:'var(--c-violet)', display:'block' }}/>
-          KOMUNITAS SEL · ABBALOVE YOUTH
-        </div>
-
-        {/* Headline */}
-        <h1 style={{
-          fontFamily:'var(--f-editorial)',
-          fontSize:'clamp(42px, 5.5vw, 72px)',
-          fontWeight:700, lineHeight:1.05,
-          color:'var(--c-text)', marginBottom:20,
-          opacity: visible ? 1 : 0,
-          transform: visible ? 'none' : 'translateY(12px)',
-          transition:'all 0.6s ease 0.1s'
-        }}>
-          How is your<br/>
-          <em style={{ fontStyle:'italic', color:'#c9a8d6', display:'block' }}>heart today?</em>
-        </h1>
-
-        {/* Sub */}
-        <p style={{
-          fontSize:15, lineHeight:1.8,
-          color:'var(--c-text2)', maxWidth:340, marginBottom:40,
-          opacity: visible ? 1 : 0,
-          transition:'all 0.6s ease 0.2s'
-        }}>
-          Apa pun yang kamu rasakan hari ini,<br/>kamu tidak harus menjalaninya sendirian.
-        </p>
-
-        {/* Character */}
-        <div style={{
-          width:'min(300px,80%)', position:'relative',
-          opacity: visible ? 1 : 0,
-          transition:'all 0.7s ease 0.3s'
-        }}>
-          {/* Ambient glow behind char */}
-          <div style={{
-            position:'absolute', top:'30%', left:'50%',
-            transform:'translate(-50%,-50%)',
-            width:200, height:200, borderRadius:'50%',
-            background:`radial-gradient(circle, ${
-              mascotMode==='joy' ? 'rgba(212,200,138,0.25)' :
-              mascotMode==='comfort' ? 'rgba(144,168,200,0.2)' :
-              'rgba(87,32,57,0.3)'
-            } 0%, transparent 70%)`,
-            filter:'blur(20px)', pointerEvents:'none',
-            transition:'background 0.8s ease'
-          }}/>
-          <AnimeCharacter mode={mascotMode} mouseX={mousePos.x} mouseY={mousePos.y} />
-        </div>
-      </div>
-
-      {/* ── RIGHT INTERACTION ── */}
-      <div className="interaction-side" style={{
-        padding:'60px 60px 60px 32px',
-        display:'flex', flexDirection:'column', justifyContent:'center', gap:24
-      }}>
-
-        {/* Greeting + date */}
-        <div style={{
-          display:'flex', justifyContent:'space-between', alignItems:'flex-start',
-          opacity: visible ? 1 : 0, transition:'all 0.5s ease 0.15s'
-        }}>
-          <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-            <div style={{
-              width:36, height:36, borderRadius:'50%', overflow:'hidden',
-              background:'linear-gradient(135deg, #3d1f5c, #572039)',
-              display:'flex', alignItems:'center', justifyContent:'center',
-              fontSize:14, fontWeight:700, color:'white', flexShrink:0
-            }}>
-              {namaUser?.[0] || '?'}
-            </div>
-            <div>
-              <div style={{ fontSize:16, fontWeight:700, color:'var(--c-text)' }}>
-                Halo, {namaUser}!
-              </div>
-              <div style={{ fontSize:12, color:'var(--c-text2)' }}>
-                Bagaimana keadaanmu hari ini?
-              </div>
+    <div className="fp fp-check">
+      <div className="fp-blobs" aria-hidden="true" />
+      <div className="fp-wrap">
+        <header className="fp-top">
+          <div className="fp-who">
+            <div className="fp-avatar" aria-hidden="true">{initial(namaUser)}</div>
+            <div style={{ minWidth: 0 }}>
+              <div className="fp-hi">Selamat datang kembali!</div>
+              <div className="fp-name">{namaUser}</div>
             </div>
           </div>
-          <div style={{ textAlign:'right' }}>
-            <div style={{ fontSize:11, color:'var(--c-text2)', opacity:0.6 }}>
-              {today.split(',')[0]}, {new Date().toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Jakarta'})}
-            </div>
-            <div style={{ fontSize:10, color:'var(--c-violet)', opacity:0.8, marginTop:2 }}>
-              Bersama dalam setiap langkah
-            </div>
+          <div className="fp-chips">
+            <span className="fp-chip">📅 {todayLabel}</span>
+            {streak > 0 && <span className="fp-chip fp-chip--hot">🔥 {streak} hari</span>}
           </div>
-        </div>
+        </header>
 
-        {/* CHECKIN */}
-        {step === 'checkin' && (
-          <>
-            {/* Mood grid */}
-            <div style={{ opacity: visible ? 1 : 0, transition:'all 0.5s ease 0.25s' }}>
-              <div style={{ fontSize:10, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--c-violet)', marginBottom:12 }}>
-                Perasaanmu hari ini
+        <div className="fp-grid">
+          <main className="fp-main">
+            <div className="fp-hero">
+              <div>
+                <h1 className="fp-h1">Mari check-in<br />bersama <em>Tuhan</em> hari ini</h1>
+                <p className="fp-lead">Apa pun yang kamu rasakan hari ini, kamu tidak harus menjalaninya sendirian.</p>
               </div>
-              <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:10 }}>
-                {MOODS.map((m, i) => (
-                  <Button
-                    variant="secondary"
-                    size="lg"
-                    key={m.value}
-                    data-cursor="PILIH"
-                    className={`mood-card-hover ${selectedMood === m.value ? 'mood-selected' : ''}`}
-                    onClick={() => handleSelectMood(m.value)}
-                    aria-pressed={selectedMood === m.value}
-                    style={{
-                      padding:'18px 10px 16px',
-                      background: selectedMood === m.value ? m.bg : 'var(--c-surface)',
-                      border:`1.5px solid ${selectedMood === m.value ? m.color+'60' : 'var(--c-border)'}`,
-                      borderRadius:16, cursor:'pointer', textAlign:'center', color:'var(--c-text)',
-                      transition:'all 0.25s ease',
-                      boxShadow: selectedMood === m.value ? `0 8px 24px ${m.color}20` : 'none',
-                      position:'relative', overflow:'hidden',
-                      opacity: 0,
-                      animation: `staggerIn 0.4s cubic-bezier(0.16,1,0.3,1) ${160+i*55}ms forwards`
-                    }}
-                  >
-                    {/* Selected dot */}
-                    {selectedMood === m.value && (
-                      <div style={{
-                        position:'absolute', top:8, right:8,
-                        width:6, height:6, borderRadius:'50%',
-                        background: m.color,
-                        animation:'dotPulse 1.5s ease-in-out infinite'
-                      }}/>
-                    )}
-                    <div style={{ fontSize:24, marginBottom:8, lineHeight:1 }}>{m.icon}</div>
-                    <div style={{
-                      fontSize:12, fontWeight:700,
-                      color: selectedMood === m.value ? m.color : 'var(--c-text2)',
-                      marginBottom:3, transition:'color 0.2s'
-                    }}>{m.label}</div>
-                    <div style={{ fontSize:10, color:'var(--c-text2)', opacity:0.5 }}>{m.desc}</div>
-                  </Button>
+            </div>
+
+            {step === 'checkin' && (
+              <>
+                <section className="fp-card fp-mood-card" aria-labelledby="mood-h">
+                  <h2 id="mood-h" className="fp-h2" style={{ textAlign: 'center' }}>Bagaimana perasaanmu?</h2>
+                  <div className="fp-bigface" aria-live="polite">
+                    {mood ? <MoodFace key={mood.value} mood={mood.value} size={120} label={`Wajah ${mood.label}`} className="fp-pop" /> : <MoodFace mood="butuh_doa" size={96} />}
+                  </div>
+                  <p className="fp-iam">{mood ? <>Aku merasa {mood.label}<small>{mood.desc}</small></> : <>Pilih satu di roda<small>Ketuk wajah yang paling menggambarkan hatimu</small></>}</p>
+                  <MoodWheel value={selectedMood} onChange={pickMood} />
+                </section>
+
+                <section className="fp-card fp-note">
+                  <h2 className="fp-h2"><label htmlFor="catatan">Ceritakan sedikit (opsional)</label></h2>
+                  <textarea id="catatan" maxLength={500} placeholder="Misalnya: Hari ini aku bersyukur untuk…" value={catatan} onChange={e => setCatatan(e.target.value)} />
+                  <span className="fp-count">{catatan.length}/500</span>
+                </section>
+
+                {error && <div className="fp-card fp-card--tint" role="alert" style={{ background: '#FFE1DC', color: '#8A1C10' }}>{error}</div>}
+
+                <button type="button" className="fp-cta" onClick={handleCheckin} disabled={!selectedMood}>
+                  <span aria-hidden="true">📖</span> Dapatkan Firman Hari Ini →
+                </button>
+              </>
+            )}
+
+            {step === 'loading' && (
+              <section className="fp-card fp-loading" role="status" aria-live="polite">
+                <div className="fp-bounce"><MoodFace mood={selectedMood || 'bersyukur'} size={96} /></div>
+                <h2 style={{ margin: '14px 0 4px', fontSize: 20 }}>Sedang menyiapkan firman untukmu…</h2>
+                <p className="fp-lead" style={{ margin: '0 auto' }}>Sebentar ya 🙏</p>
+              </section>
+            )}
+
+            {step === 'result' && result && (
+              <article className="fp-result" aria-live="polite">
+                {sudahCheckin && <div className="fp-done-banner"><span aria-hidden="true">✓</span> Kamu sudah check-in hari ini. Ini firman untukmu.</div>}
+                {mood && (
+                  <div className="fp-moodbar">
+                    <MoodFace mood={mood.value} size={44} label={`Wajah ${mood.label}`} />
+                    <div>Aku merasa {mood.label} <span>· {todayLabel}</span></div>
+                  </div>
+                )}
+                <section className="fp-verse">
+                  <div className="fp-verse-label">Firman Hari Ini</div>
+                  <p>{result.ayat}</p>
+                  <span className="fp-ref">{result.referensi || 'Alkitab'}</span>
+                </section>
+                <section className="fp-read"><h2 className="fp-h2">Renungan</h2><p>{result.renungan}</p></section>
+                {result.pertanyaan && <section className="fp-ask"><h2 className="fp-h2" style={{ fontFamily: 'DM Sans, sans-serif', fontStyle: 'normal' }}>Untuk direnungkan</h2>{result.pertanyaan}</section>}
+                {result.doa && (
+                  <section className="fp-pray">
+                    <h2 className="fp-h2">Doa</h2>
+                    <p>{result.doa}</p>
+                    <div className="fp-actions">
+                      <button type="button" className={`fp-btn fp-amen${amen ? ' is-on' : ''}`} aria-pressed={amen} onClick={() => setAmen(a => !a)}>🙏 {amen ? 'Amin' : 'Aku mengaminkan'}</button>
+                      <button type="button" className="fp-btn" onClick={() => onNavigate?.('prayer')}>Bagikan ke Dinding Doa</button>
+                    </div>
+                  </section>
+                )}
+                {recs.length > 0 && (
+                  <section>
+                    <h2 className="fp-h2">Langkah kecil untukmu</h2>
+                    <div className="fp-recs">
+                      {recs.map((r, i) => (
+                        <button key={r.title} type="button" className="fp-rec" style={{ background: REC_COLORS[i % 3] }} disabled={!r.go} onClick={() => r.go && onNavigate?.(r.go)}>
+                          <span className="fp-rec-ico" aria-hidden="true">{r.icon}</span>
+                          <span><b>{r.title}</b><small>{r.desc}</small>{r.ref && <em>{r.ref}</em>}</span>
+                          {r.go && <span className="fp-go" aria-hidden="true">›</span>}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+              </article>
+            )}
+          </main>
+
+          <aside className="fp-side" aria-label="Ringkasan">
+            <section className="fp-streak">
+              <div>
+                <span className="fp-streak-tag">Total Streak</span>
+                <div className="fp-streak-num">{streak || 0} <small>hari</small></div>
+                <div className="fp-streak-sub">{streak > 0 ? 'Terus jaga api semangatmu 🔥' : 'Check-in hari ini untuk memulai'}</div>
+              </div>
+              <div className="fp-flame" aria-hidden="true">🔥</div>
+            </section>
+
+            <section className="fp-card" aria-labelledby="week-h">
+              <h2 id="week-h" className="fp-h2">Statistik minggu ini</h2>
+              <div className="fp-week" role="img" aria-label={`Check-in minggu ini: ${week.count} dari 7 hari`}>
+                {week.days.map(d => {
+                  const m = d.mood ? MOOD_BY[d.mood] : null
+                  return (
+                    <div key={d.key} className={`fp-day${d.isToday ? ' is-today' : ''}`}>
+                      <div className="fp-pill" style={m ? { '--soft': m.soft, '--main': m.main } : undefined}>
+                        <div className="fp-fill" style={{ height: `${m ? m.level : d.future ? 8 : 14}%` }}>{m && <MoodFace mood={m.value} size={34} />}</div>
+                      </div>
+                      <span className="fp-abbr">{d.abbr}</span>
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="fp-week-sum">
+                <span><b>{week.count}</b>/7 hari check-in</span>
+                <span className={`fp-trend ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}`}>{diff > 0 ? `↑ ${diff} dari minggu lalu` : diff < 0 ? `↓ ${-diff} dari minggu lalu` : 'Sama dengan minggu lalu'}</span>
+              </div>
+            </section>
+
+            <section aria-labelledby="teduh-h">
+              <h2 id="teduh-h" className="fp-h2">Saat teduh</h2>
+              <div className="fp-teduh">
+                {SAAT_TEDUH.map(t => (
+                  <button key={t.id} type="button" className="fp-tile" style={{ '--bg': t.color }} aria-expanded={openTeduh === t.id} onClick={() => setOpenTeduh(o => (o === t.id ? null : t.id))}>
+                    <b>{t.title}</b><small>{t.sub}</small><span className="fp-arr" aria-hidden="true">›</span>
+                  </button>
                 ))}
+                {openTeduh && (
+                  <ol className="fp-steps" aria-label={`Langkah ${SAAT_TEDUH.find(t => t.id === openTeduh)?.title}`}>
+                    {SAAT_TEDUH.find(t => t.id === openTeduh)?.steps.map(s => <li key={s}>{s}</li>)}
+                  </ol>
+                )}
               </div>
-            </div>
-
-            {/* Journal */}
-            <div style={{ opacity: visible ? 1 : 0, transition:'all 0.5s ease 0.35s' }}>
-              <div style={{ fontSize:10, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--c-violet)', marginBottom:10 }}>
-                Ceritakan sedikit apa yang sedang kamu rasakan... (opsional)
-              </div>
-              <div style={{ position:'relative' }}>
-                <Field label="Catatan pribadi" hint={`${charCount}/500 karakter`}>
-                <Textarea
-                  className="ks-journal"
-                  maxLength={500}
-                  placeholder={`Misalnya: Hari ini aku bersyukur untuk...`}
-                  value={catatan}
-                  onChange={e => { setCatatan(e.target.value); setCharCount(e.target.value.length) }}
-                  style={{ minHeight:100, paddingBottom:28 }}
-                />
-                </Field>
-                <div style={{
-                  position:'absolute', bottom:10, right:14,
-                  fontSize:10, color:'var(--c-text2)', opacity:0.4
-                }}>
-                  {charCount}/500
-                </div>
-              </div>
-            </div>
-
-            {/* CTA */}
-            <div style={{ opacity: visible ? 1 : 0, transition:'all 0.5s ease 0.4s' }}>
-              <Button
-                variant="primary"
-                data-cursor={selectedMood ? 'EXPLORE' : ''}
-                onClick={handleCheckin}
-                disabled={!selectedMood}
-                loading={step === 'loading'}
-                style={{
-                  width:'100%', padding:'16px 24px',
-                  background: selectedMood
-                    ? 'linear-gradient(135deg, #3d1f5c 0%, #572039 50%, #3d1f5c 100%)'
-                    : 'rgba(42,30,53,0.5)',
-                  backgroundSize:'200% auto',
-                  animation: selectedMood ? 'ctaSweep 3s linear infinite' : 'none',
-                  border: `1px solid ${selectedMood ? 'rgba(199,162,213,0.3)' : 'var(--c-border)'}`,
-                  borderRadius:14, color:'var(--c-text)',
-                  fontFamily:'var(--f-body)', fontSize:15, fontWeight:700,
-                  cursor: selectedMood ? 'none' : 'not-allowed',
-                  opacity: selectedMood ? 1 : 0.4,
-                  transition:'all 0.3s ease',
-                  display:'flex', alignItems:'center', justifyContent:'center', gap:10,
-                  letterSpacing:'0.03em'
-                }}
-              >
-                <span>📖</span>
-                <span>Dapatkan Firman Hari Ini →</span>
-              </Button>
-            </div>
-          </>
-        )}
-
-        {/* LOADING */}
-        {step === 'loading' && (
-          <div style={{ textAlign:'center', padding:'48px 20px', animation:'verseIn 0.4s ease' }}>
-            <div style={{
-              width:56, height:56, borderRadius:'50%',
-              background:'linear-gradient(135deg,#3d1f5c,#572039)',
-              margin:'0 auto 20px',
-              display:'flex', alignItems:'center', justifyContent:'center', fontSize:22,
-              animation:'dotPulse 1.5s ease-in-out infinite'
-            }}>✦</div>
-            <div style={{ fontSize:17, fontWeight:600, color:'var(--c-text)', marginBottom:6 }}>
-              Sedang menyiapkan firman untukmu…
-            </div>
-            <div style={{ fontSize:13, color:'var(--c-text2)' }}>Sebentar ya 🙏</div>
-          </div>
-        )}
-
-        {/* RESULT */}
-        {step === 'result' && result && (
-          <div style={{ animation:'verseIn 0.5s cubic-bezier(0.16,1,0.3,1) forwards' }}>
-            {/* Mood badge */}
-            <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:16 }}>
-              <span style={{ fontSize:16, color: moodData?.color }}>{moodData?.icon}</span>
-              <span style={{ fontSize:12, fontWeight:700, color: moodData?.color }}>
-                {moodData?.label}
-              </span>
-              <span style={{ fontSize:11, color:'var(--c-text2)', opacity:0.5 }}>· {today}</span>
-            </div>
-
-            {/* Verse */}
-            <div style={{
-              background:'linear-gradient(145deg,rgba(61,31,92,0.3),rgba(87,32,57,0.2))',
-              border:'1px solid rgba(199,162,213,0.15)',
-              borderRadius:16, padding:22, marginBottom:16
-            }}>
-              <div style={{ fontSize:9, fontWeight:700, letterSpacing:'0.14em', textTransform:'uppercase', color:'var(--c-violet)', marginBottom:12 }}>
-                Firman Hari Ini
-              </div>
-              <p style={{ fontFamily:'var(--f-editorial)', fontStyle:'italic', fontSize:16, lineHeight:1.8, color:'var(--c-text)', marginBottom:10 }}>
-                "{result.ayat}"
-              </p>
-              <div style={{ fontSize:12, fontWeight:600, color:'var(--c-text2)', textAlign:'right' }}>
-                — {result.referensi || 'Alkitab'}
-              </div>
-            </div>
-
-            {/* Renungan */}
-            <div style={{ marginBottom:12 }}>
-              <div style={{ fontSize:9, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--c-violet)', marginBottom:8 }}>Renungan</div>
-              <p style={{ fontSize:14, lineHeight:1.75, color:'rgba(244,238,247,0.82)' }}>{result.renungan}</p>
-            </div>
-
-            {/* Pertanyaan */}
-            {result.pertanyaan && (
-              <div style={{ padding:'12px 16px', background:'rgba(101,80,128,0.12)', border:'1px solid rgba(101,80,128,0.2)', borderRadius:12, marginBottom:12, fontSize:14, fontStyle:'italic', color:'rgba(244,238,247,0.75)', lineHeight:1.7 }}>
-                💭 {result.pertanyaan}
-              </div>
-            )}
-
-            {/* Doa */}
-            {result.doa && (
-              <div style={{ padding:'16px', background:'rgba(87,32,57,0.12)', border:'1px solid rgba(87,32,57,0.25)', borderRadius:12, marginBottom:12 }}>
-                <div style={{ fontSize:9, fontWeight:700, letterSpacing:'0.12em', textTransform:'uppercase', color:'rgba(199,162,213,0.6)', marginBottom:8 }}>Doa</div>
-                <p style={{ fontSize:14, lineHeight:1.75, color:'rgba(244,238,247,0.8)' }}>{result.doa}</p>
-              </div>
-            )}
-
-            {!sudahCheckin && streak > 0 && (
-              <div style={{ display:'inline-flex', alignItems:'center', gap:6, padding:'7px 14px', background:'rgba(87,32,57,0.2)', border:'1px solid rgba(87,32,57,0.4)', borderRadius:99, fontSize:12, fontWeight:700, color:'#e07a8c' }}>
-                🔥 {streak} hari berturut-turut!
-              </div>
-            )}
-          </div>
-        )}
+            </section>
+          </aside>
+        </div>
       </div>
     </div>
   )
